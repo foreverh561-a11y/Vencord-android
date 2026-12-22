@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/update_sheet">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="20dp" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:drawableStart="@drawable/ic_update" android:drawablePadding="8dp"
+            android:gravity="center_vertical" android:text="@string/updates_title"
+            android:textSize="15sp" android:textColor="#B9C3FF" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/update_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:layout_marginBottom="16dp"
+            android:textSize="23sp" android:textStyle="bold" android:textColor="#F4F5F7" android:accessibilityLiveRegion="polite" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="14dp" android:background="@drawable/update_card" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/UpdateLabel" android:text="@string/installed" />
+                    <TextView android:id="@+id/installed" style="@style/UpdateValue" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/UpdateLabel" android:text="@string/latest" />
+                    <TextView android:id="@+id/latest" style="@style/UpdateValue" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/UpdateLabel" android:text="@string/apk_size" />
+                    <TextView android:id="@+id/apk_size" style="@style/UpdateValue" />
+                </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/changes_title" style="@style/UpdateLabel" android:text="@string/whats_new"
+            android:layout_marginTop="16dp" android:textColor="#F4F5F7" android:textStyle="bold" />
+        <TextView android:id="@+id/changes" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:lineSpacingExtra="3dp" android:textColor="#D5D7DF" android:textSize="14sp" android:textIsSelectable="true" />
+        <ProgressBar android:id="@+id/update_progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="12dp"
+            android:layout_marginTop="12dp" android:progressTint="#9AA9FF" android:max="100" />
+        <TextView android:id="@+id/update_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:textSize="14sp" android:lineSpacingExtra="3dp" />
+        <Button android:id="@+id/update_primary" style="@style/Action"
+            android:layout_width="match_parent" android:layout_marginTop="18dp"
+            android:background="@drawable/update_button" android:textColor="#FFFFFF" />
+        <Button android:id="@+id/update_secondary" style="@style/Action"
+            android:layout_width="match_parent" android:layout_marginTop="6dp" />
+    </LinearLayout>
+</ScrollView>

@@ -24,4 +24,10 @@
         <item>Photos and videos</item>
         <item>Files</item>
     </string-array>
+    <string name="check_updates">Check for Updates</string>
+    <string name="updates_title">Vencord Android</string>
+    <string name="installed">Installed</string>
+    <string name="latest">Latest</string>
+    <string name="whats_new">What’s new</string>
+    <string name="apk_size">Download size</string>
 </resources>

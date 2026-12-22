@@ -15,6 +15,12 @@
             android:layout_marginStart="10dp" android:layout_weight="1"
             android:textSize="14sp" android:textColor="#E5E7FA" android:fontFamily="sans-serif-medium"
             android:maxLines="2" android:accessibilityLiveRegion="polite" />
+        <ImageButton
+            android:id="@+id/updates"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:contentDescription="@string/check_updates" android:tooltipText="@string/check_updates"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_update" />
         <Button android:id="@+id/plugins" style="@style/Action" android:text="@string/plugins" />
         <Button android:id="@+id/reload" style="@style/Action" android:text="@string/reload" />
     </LinearLayout>

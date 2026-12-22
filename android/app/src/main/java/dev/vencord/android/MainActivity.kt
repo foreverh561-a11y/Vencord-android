@@ -16,11 +16,13 @@ import android.widget.Toast
 import dev.vencord.android.runtime.AndroidBridge
 import dev.vencord.android.runtime.AndroidHost
 import dev.vencord.android.runtime.RuntimePolicy
+import dev.vencord.android.update.UpdateDialog
 
 class MainActivity : Activity() {
     private val host by lazy { AndroidHost(this) }
     private val chrome = DiscordChromeClient(this)
     private var browser: WebView? = null
+    private lateinit var updates: UpdateDialog
     private lateinit var status: TextView
     private var linkDialog: AlertDialog? = null
     private val appUrl = RuntimePolicy.ORIGIN + "/app"
@@ -30,6 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
         status = findViewById(R.id.status)
+        updates = UpdateDialog(this)
         val view = runCatching { WebView(this) }.getOrNull() ?: return requireWebView()
         browser = view
         WebView.setWebContentsDebuggingEnabled(false)
@@ -165,13 +168,29 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        updates.activityResult(code)
         chrome.activityResult(code, result, data)
     }
 
     @Deprecated("Handles WebView history on Android 9 and later")
     override fun onBackPressed() {
         val view = browser
-        if (view != null && view.canGoBack()) view.goBack() else finish()
+        if (view == null) return finish()
+        view.evaluateJavascript("window.Vencord?.closeNavigation?.() === true") { closed ->
+            if (closed != "true" && view === browser && !isFinishing && !isDestroyed) {
+                if (view.canGoBack()) view.goBack() else finish()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updates.resume()
+    }
+
+    override fun onPause() {
+        updates.pause()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -195,6 +214,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        updates.destroy()
         disposeBrowser()
         super.onDestroy()
     }

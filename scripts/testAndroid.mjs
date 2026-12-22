@@ -56,6 +56,7 @@ const browser = await puppeteer.launch({
 
 try {
     const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 720, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const errors = [];
     page.on("pageerror", err => errors.push(err.message));
     await page.setOfflineMode(true);
@@ -126,11 +127,52 @@ try {
 
     await page.evaluate(() => {
         document.body.insertAdjacentHTML("beforeend", `
-            <div class="base_test"><aside class="sidebar_test"></aside><section class="chat_test">
+            <style>
+                body { margin: 0; }
+                iframe { display: none; }
+                .base_test {
+                    --custom-app-top-bar-height: 32px;
+                    height: 100dvh; display: grid; overflow: hidden; transform: translateZ(0);
+                    grid-template-columns: [start] min-content [guildsEnd] min-content [channelsEnd] 1fr [end];
+                    grid-template-rows: var(--custom-app-top-bar-height) [titleBarEnd] min-content 1fr [end];
+                    grid-template-areas: "titleBar titleBar titleBar" "guildsList notice notice" "guildsList channelsList page";
+                }
+                .bar_test { grid-area: titleBar; }
+                .content_test, .sidebar_test {
+                    display: grid; grid-row: titleBarEnd/end; grid-column: start/end;
+                    grid-template-rows: subgrid; grid-template-columns: subgrid; min-height: 0;
+                }
+                .sidebar_test { grid-column: start/channelsEnd; position: relative; width: 320px; overflow: hidden; }
+                .panels_test { position: absolute; bottom: 0; width: 100%; height: 52px; }
+                .guilds_test, .sidebarList_test { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+                .guilds_test { grid-area: guildsList; width: 72px; margin-bottom: 52px; }
+                .sidebarList_test { grid-area: channelsList; width: 248px; container-type: inline-size; }
+                @container (max-width: 100px) { .sidebarList_test > * { display: none; } }
+                .scrollerBase_test { overflow-y: auto; flex: 1 1 auto; }
+                .scrollerBase_test a { display: block; height: 40px; }
+                .page_test { grid-area: page; min-width: 0; }
+            </style>
+            <div class="base_test"><div class="bar_test">Title</div><div class="content_test">
+            <aside class="sidebar_test">
+                <nav class="guilds_test"><div class="scrollerBase_test" id="servers"></div></nav>
+                <div class="sidebarList_test"><div class="scrollerBase_test" id="channels"></div></div>
+                <section class="panels_test">Account</section>
+            </aside>
+            <section class="page_test">
             <span class="username_test">ℬ𝓑</span><div class="membersWrap_test"></div>
             <form><div contenteditable="true" role="textbox" data-slate-editor="true">draft</div>
-            <div class="buttons_test"></div></form></section></div>
+            <div class="buttons_test"></div></form></section></div></div>
             <button class="vc-tooltip-test" aria-label="Info">Info</button>`);
+        for (const id of ["servers", "channels"]) {
+            const list = document.getElementById(id);
+            list.onclick = e => e.preventDefault();
+            for (let i = 0; i < 80; i++) {
+                const a = document.createElement("a");
+                a.href = "/channels/@me/" + i;
+                a.textContent = id + " " + i;
+                list.append(a);
+            }
+        }
         window.enterCount = 0;
         document.querySelector("[data-slate-editor]").onkeydown = e => {
             if (e.key === "Enter") window.enterCount++;
@@ -155,14 +197,73 @@ try {
         const fonts = await document.fonts.load("16px DisplayMath", "ℬ𝓑");
         return fonts.length && getComputedStyle(document.querySelector(".username_test")).fontFamily.includes("DisplayMath");
     }), true);
-    await page.setViewport({ width: 550, height: 500 });
-    await page.evaluate(() => Vencord.resizeDesktop(550));
-    await page.waitForSelector(".vc-android-nav", { visible: true });
+    const resize = async (width, height) => {
+        await page.setViewport({ width, height, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+        await page.evaluate(w => Vencord.resizeDesktop(w), width);
+        await page.waitForFunction(w => Math.abs(visualViewport.width * visualViewport.scale - w) < 2, {}, width);
+        await page.waitForSelector(".vc-android-nav", width < 760 ? { visible: true } : { hidden: true });
+    };
+    const checkDrawer = async () => {
+        const geometry = await page.evaluate(() => {
+            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+            const menu = rect(".vc-android-nav");
+            const rail = rect(".guilds_test");
+            const channels = rect(".sidebarList_test");
+            const panel = rect(".panels_test");
+            const { width, height, scale } = visualViewport;
+            return {
+                menu: menu.width * scale >= 34 && menu.right <= rect(".bar_test").left + 1 && menu.bottom <= rail.top + 1,
+                rail: rail.left >= 0 && rail.width * scale >= 54 && rail.right <= channels.left + 1,
+                channels: channels.width * scale >= 160 && channels.right <= width + 1,
+                height: Math.min(rail.height, channels.height) * scale > 100 && Math.max(rail.bottom, panel.bottom) <= height + 1,
+                overlap: channels.bottom > panel.top + 1 || rail.right > panel.left + 1 && rail.bottom > panel.top + 1,
+                scale, railRect: rail.toJSON(), channelsRect: channels.toJSON(), panelRect: panel.toJSON(), menuRect: menu.toJSON()
+            };
+        });
+        assert.ok(geometry.menu && geometry.rail && geometry.channels && geometry.height && !geometry.overlap, JSON.stringify(geometry));
+    };
+    await resize(550, 500);
+    await page.tap(".vc-android-nav");
+    await checkDrawer();
+    await page.mouse.click(620, 160);
+    assert.equal(await page.$(".vc-android-nav-open"), null);
     await page.click(".vc-android-nav");
-    assert.ok(await page.$(".vc-android-nav-open"));
-    await page.setViewport({ width: 1200, height: 800 });
-    await page.evaluate(() => Vencord.resizeDesktop(1200));
-    await page.waitForSelector(".vc-android-nav", { hidden: true });
+    for (const [width, height] of [[360, 640], [320, 290], [680, 235], [680, 550], [540, 460]]) {
+        await resize(width, height);
+        await checkDrawer();
+    }
+    for (const list of ["servers", "channels"]) {
+        assert.ok(await page.evaluate(list => {
+            const scroller = document.getElementById(list);
+            scroller.scrollTop = scroller.scrollHeight;
+            const item = scroller.lastElementChild;
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return scroller.scrollTop > 0 && document.elementFromPoint(x + width / 2, y + height / 2) === item;
+        }, list), list);
+        await page.click("#" + list + " a:last-child");
+        assert.equal(await page.evaluate(() => document.documentElement.classList.contains("vc-android-nav-open")), list === "servers");
+    }
+    await page.click(".vc-android-nav");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.$(".vc-android-nav-open"), null);
+    await page.click(".vc-android-nav");
+    await page.click(".vc-android-nav");
+    assert.equal(await page.$(".vc-android-nav-open"), null);
+    await page.click(".vc-android-nav");
+    // Alternate layouts render the server rail beside the channel sidebar.
+    await page.evaluate(() => document.querySelector(".content_test").prepend(document.querySelector(".guilds_test")));
+    await page.waitForSelector('[data-vc-sidebar="split"]');
+    await checkDrawer();
+    assert.equal(await page.evaluate(() => Vencord.closeNavigation()), true);
+    assert.equal(await page.evaluate(() => Vencord.closeNavigation()), false);
+    await page.evaluate(() => document.querySelector(".sidebar_test").prepend(document.querySelector(".guilds_test")));
+    await page.waitForSelector('[data-vc-sidebar="grid"]');
+    await page.tap(".vc-android-nav");
+    await checkDrawer();
+    await resize(1280, 720);
+    assert.equal(await page.$(".vc-android-nav-open"), null);
+    assert.equal(await page.$eval(".sidebar_test", el => getComputedStyle(el).position), "relative");
+    assert.equal(await page.$eval(".sidebarList_test", el => el.getBoundingClientRect().width), 248);
     assert.equal(await page.$eval("[data-slate-editor]", el => el.textContent), "draft");
     assert.equal(await page.evaluate(() => window.enterCount), 2);
     const press = type => page.$eval(".vc-tooltip-test", (el, type) => {

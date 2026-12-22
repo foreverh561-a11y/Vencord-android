@@ -5,18 +5,60 @@ on:
     pull_request:
         branches: [android-port]
     workflow_dispatch:
+        inputs:
+            publish:
+                description: Sign and publish the tested Android build
+                type: boolean
+                default: false
 
 permissions:
     contents: read
 
+env:
+    SIGNER_SHA256: 9b5f3a6c2ace8327c0cf65f7e5aaff76fe38a0856b62517053033825b637652f
+
 jobs:
+    install-test:
+        uses: ./.github/workflows/android-install-test.yml
+
     apk:
         runs-on: ubuntu-24.04
         timeout-minutes: 30
+        outputs:
+            code: ${{ steps.version.outputs.code }}
+            publish: ${{ steps.version.outputs.publish }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: 0
+            - name: Allocate the next Android version and check for release notes
+              id: version
+              env:
+                  BEFORE: ${{ github.event.before }}
+                  DISPATCH: ${{ inputs.publish }}
+              run: |
+                  set -euo pipefail
+                  previous=$(git tag --list 'android-v*' | sed -nE 's/^android-v([1-9][0-9]*)$/\1/p' | sort -n | tail -1)
+                  code=$((${previous:-2} + 1))
+                  (( code >= 3 && code <= 2100000000 ))
+                  echo "code=$code" >> "$GITHUB_OUTPUT"
+                  echo "CODE=$code" >> "$GITHUB_ENV"
+                  # The first release is signed before its commit trailer can be added.
+                  if (( code == 3 )); then
+                      echo "VENCORD_HASH=$(git rev-parse 'HEAD^{tree}' | cut -c1-12)" >> "$GITHUB_ENV"
+                      echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD^)000" >> "$GITHUB_ENV"
+                  fi
+                  if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+                      bootstrap=$(git log -1 --format='%(trailers:key=Android-Signed-Blob,valueonly)')
+                      if [[ "$BEFORE" =~ ^0+$ ]]; then BEFORE=HEAD^; fi
+                      changes=$(git diff --name-only "$BEFORE" HEAD -- scripts/release/android.md)
+                      if [[ -n "$changes" || ( "$code" == 3 && -n "$bootstrap" ) ]]; then
+                          echo 'publish=true' >> "$GITHUB_OUTPUT"
+                      fi
+                  elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$DISPATCH" == true ]]; then
+                      echo 'publish=true' >> "$GITHUB_OUTPUT"
+                  fi
             - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
             - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
@@ -27,32 +69,49 @@ jobs:
                   distribution: temurin
                   java-version: 21
                   cache: gradle
-
             - name: Install dependencies
               run: |
                   pnpm install --frozen-lockfile
                   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-            - name: Test renderer and plugin selection
+            - name: Run upstream and Android tests
               run: |
-                  pnpm test:ts
+                  pnpm test
                   pnpm test:android
-            - name: Build APK and run Android tests
+            - name: Build both APKs and run Android unit tests and lint
               working-directory: android
-              run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-            - name: Exercise the packaged renderer offline
+              env:
+                  VENCORD_REMOTE: ${{ github.repository }}
               run: |
-                  APK=android/app/build/outputs/apk/debug/app-debug.apk
-                  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-                  unzip -p "$APK" assets/vencord.js | cmp - dist/android/vencord.js
-                  unzip -p "$APK" assets/LICENSE | cmp - LICENSE
-                  unzip -p "$APK" assets/OFL.txt | cmp - android/fonts/OFL.txt
-                  "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
-                  "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > badging.txt
-                  grep -F "package: name='dev.vencord.android' versionCode='2'" badging.txt
+                  ./gradlew --no-daemon -PandroidVersionCode="$CODE" \
+                      :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease \
+                      :app:assembleDebug :app:assembleRelease
+            - name: Verify both APKs and exercise the packaged renderer offline
+              run: |
+                  set -euo pipefail
+                  tools="$ANDROID_HOME/build-tools/35.0.0"
+                  debug=android/app/build/outputs/apk/debug/app-debug.apk
+                  release=android/app/build/outputs/apk/release/app-release-unsigned.apk
+                  "$tools/apksigner" verify --verbose "$debug"
+                  for apk in "$debug" "$release"; do
+                      unzip -tq "$apk"
+                      unzip -p "$apk" assets/vencord.js | cmp - dist/android/vencord.js
+                      unzip -p "$apk" assets/LICENSE | cmp - LICENSE
+                      unzip -p "$apk" assets/OFL.txt | cmp - android/fonts/OFL.txt
+                      "$tools/zipalign" -c -P 16 4 "$apk"
+                      "$tools/aapt" dump badging "$apk" > badging.txt
+                      grep -F "package: name='dev.vencord.android' versionCode='$CODE'" badging.txt
+                      if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+                  done
                   pnpm test:android:browser
-                  cp "$APK" Vencord-Android-ci-only.apk
+                  cp "$debug" Vencord-Android-ci-only.apk
                   sha256sum Vencord-Android-ci-only.apk > Vencord-Android-ci-only.apk.sha256
                   git archive -o Vencord-Android-source.zip HEAD
+                  cp "$release" app-release-unsigned.apk
+            - name: Collect release notes
+              if: steps.version.outputs.publish == 'true'
+              run: |
+                  cp scripts/release/android.md android.md
+                  test -s android.md
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: Vencord-Android-${{ github.sha }}
@@ -61,3 +120,159 @@ jobs:
                       Vencord-Android-ci-only.apk
                       Vencord-Android-ci-only.apk.sha256
                       Vencord-Android-source.zip
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: steps.version.outputs.publish == 'true'
+              with:
+                  name: android-candidate
+                  if-no-files-found: error
+                  path: |
+                      app-release-unsigned.apk
+                      Vencord-Android-source.zip
+                      android.md
+
+    sign:
+        needs: [apk, install-test]
+        if: github.repository == 'foreverh561-a11y/Vencord-android' && github.ref == 'refs/heads/android-port' && github.event_name != 'pull_request' && needs.apk.outputs.publish == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        env:
+            CODE: ${{ needs.apk.outputs.code }}
+        outputs:
+            signed: ${{ steps.verify.outputs.signed }}
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: android-candidate
+            - name: Prepare Android signing tools
+              run: |
+                  [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+                  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+                  echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+            - name: Sign on an isolated runner with the existing Android certificate
+              id: sign
+              env:
+                  ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+                  ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+                  ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+                  ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+              run: |
+                  set -euo pipefail
+                  if [[ -z "${ANDROID_KEYSTORE_BASE64:-}${ANDROID_KEY_ALIAS:-}${ANDROID_STORE_PASSWORD:-}${ANDROID_KEY_PASSWORD:-}" ]]; then
+                      echo 'missing=true' >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  : "${ANDROID_KEYSTORE_BASE64:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_STORE_PASSWORD:?}" "${ANDROID_KEY_PASSWORD:?}"
+                  umask 077
+                  store=$(mktemp "$RUNNER_TEMP/android.XXXXXXXX")
+                  trap 'rm -f "$store"' EXIT
+                  printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$store"
+                  unset ANDROID_KEYSTORE_BASE64
+                  apksigner sign --ks "$store" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+                      --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+                      --out "Vencord-Android-$CODE.apk" app-release-unsigned.apk
+            - name: Accept the locally signed first release only
+              if: steps.sign.outputs.missing == 'true' && env.CODE == '3'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  set -euo pipefail
+                  repo="repos/$GITHUB_REPOSITORY/git"
+                  gh api "$repo/commits/$GITHUB_SHA" --jq '.message' | git interpret-trailers --parse > trailers.txt
+                  blob=$(sed -n 's/^Android-Signed-Blob: //p' trailers.txt)
+                  digest=$(sed -n 's/^Android-Signed-SHA256: //p' trailers.txt)
+                  if [[ -z "$blob$digest" ]]; then exit 0; fi
+                  [[ "$blob" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
+                  apk="Vencord-Android-3.apk"
+                  gh api "$repo/blobs/$blob" --jq .content | base64 --decode > "$apk"
+                  [[ "$(git hash-object "$apk")" == "$blob" ]]
+                  echo "$digest  $apk" | sha256sum --check
+            - name: Match the original signing certificate and tested renderer
+              id: verify
+              run: |
+                  set -euo pipefail
+                  apk="Vencord-Android-$CODE.apk"
+                  if [[ ! -f "$apk" ]]; then
+                      echo "::warning::Release not published. Configure all four Android signing secrets as documented in android/RELEASING.md."
+                      exit 0
+                  fi
+                  apksigner verify --verbose --print-certs "$apk" > signer.txt
+                  grep -Fx 'Number of signers: 1' signer.txt
+                  grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" signer.txt
+                  unzip -p app-release-unsigned.apk assets/vencord.js > tested.js
+                  unzip -p "$apk" assets/vencord.js | cmp - tested.js
+                  echo 'signed=true' >> "$GITHUB_OUTPUT"
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              if: steps.verify.outputs.signed == 'true'
+              with:
+                  name: android-signed
+                  if-no-files-found: error
+                  path: Vencord-Android-${{ env.CODE }}.apk
+
+    publish:
+        needs: [apk, sign]
+        if: needs.sign.outputs.signed == 'true'
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        concurrency: android-releases
+        permissions:
+            contents: write
+        env:
+            CODE: ${{ needs.apk.outputs.code }}
+        steps:
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: android-candidate
+                  path: candidate
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+              with:
+                  name: android-signed
+            - name: Check APK identity, code, alignment, certificate and source revision
+              run: |
+                  set -euo pipefail
+                  [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+                  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+                  tools="$ANDROID_HOME/build-tools/35.0.0"
+                  apk="Vencord-Android-$CODE.apk"
+                  "$tools/apksigner" verify --verbose --print-certs "$apk" > signer.txt
+                  grep -Fx 'Number of signers: 1' signer.txt
+                  grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" signer.txt
+                  "$tools/zipalign" -c -P 16 4 "$apk"
+                  "$tools/aapt" dump badging "$apk" > badging.txt
+                  grep -F "package: name='dev.vencord.android' versionCode='$CODE'" badging.txt
+                  if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+                  version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" badging.txt)
+                  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-android\.$CODE$ ]]
+                  echo "VERSION=$version" >> "$GITHUB_ENV"
+                  source="Vencord-Android-$CODE-source.zip"
+                  mv candidate/Vencord-Android-source.zip "$source"
+                  unzip -tq "$source"
+                  unzip -z "$source" | grep -Fx "$GITHUB_SHA"
+                  sha256sum "$apk" > "$apk.sha256"
+                  sha256sum --check "$apk.sha256"
+            - name: Verify every draft asset before marking the release latest
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  set -euo pipefail
+                  tag="android-v$CODE"
+                  apk="Vencord-Android-$CODE.apk"
+                  files=("$apk" "$apk.sha256" "Vencord-Android-$CODE-source.zip")
+                  repo="repos/$GITHUB_REPOSITORY"
+                  [[ "$(gh api "$repo/git/ref/heads/android-port" --jq .object.sha)" == "$GITHUB_SHA" ]]
+                  gh api "$repo/git/matching-refs/tags/android-v" --paginate --jq '.[].ref' > tags.txt
+                  latest=$(sed -nE 's|^refs/tags/android-v([0-9]+)$|\1|p' tags.txt | sort -n | tail -1)
+                  (( CODE > ${latest:-2} ))
+                  gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" \
+                      --title "Vencord Android $VERSION" --notes "$(cat candidate/android.md)" --generate-notes
+                  url=$(gh release view "$tag" --json apiUrl --jq .apiUrl)
+                  gh api "$url" > draft.json
+                  jq -e --arg tag "$tag" --arg sha "$GITHUB_SHA" \
+                      '.draft and (.prerelease | not) and .tag_name == $tag and .target_commitish == $sha
+                       and (.body | length > 0) and (.assets | length == 3)' draft.json
+                  for file in "${files[@]}"; do
+                      sha=$(sha256sum "$file" | cut -d' ' -f1)
+                      jq -e --arg name "$file" --arg hash "sha256:$sha" --argjson bytes "$(stat -c%s "$file")" \
+                          'any(.assets[]; .state == "uploaded" and .name == $name and .size == $bytes and .digest == $hash)' draft.json
+                  done
+                  gh api --method PATCH "$url" -F draft=false -f make_latest=true --jq .html_url
