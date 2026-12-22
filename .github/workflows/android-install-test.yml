@@ -31,7 +31,14 @@ jobs:
                   export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
                   image="system-images;android-35;default;x86_64"
                   sdkmanager "platforms;android-35" "build-tools;35.0.0" platform-tools emulator "$image"
-                  echo no | avdmanager create avd --name update-test --package "$image"
+                  export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+                  mkdir -p "$ANDROID_AVD_HOME"
+                  echo no | avdmanager create avd --name update-test --package "$image" --path "$ANDROID_AVD_HOME/update-test.avd"
+                  test -f "$ANDROID_AVD_HOME/update-test.avd/config.ini"
+                  # Resolve the AVD explicitly across SDK versions with differing defaults.
+                  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/update-test.avd" > "$ANDROID_AVD_HOME/update-test.ini"
+                  "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx update-test
+                  echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
             - name: Build and test an in-place upgrade
               working-directory: android
               run: bash ../scripts/testAndroidUpgrade.sh

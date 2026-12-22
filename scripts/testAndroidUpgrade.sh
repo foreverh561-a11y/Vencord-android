@@ -36,7 +36,16 @@ adb start-server
     -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-if ! timeout 300 bash -c 'until [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 2; done'; then
+booted=0
+for attempt in {1..150}; do
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+    if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+        booted=1
+        break
+    fi
+    sleep 2
+done
+if [[ "$booted" != 1 ]]; then
     tail -100 "$RUNNER_TEMP/emulator.log"
     exit 1
 fi
