@@ -1,6 +1,6 @@
 # Vencord Android
 
-This branch packages Vencord 1.15.22 (Android build 2) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
+This branch packages Vencord 1.15.22 (Android build 3) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
 
 ## Try it on an HONOR MagicPad 3
 
@@ -12,7 +12,7 @@ The single APK runs on ARM64. It contains DEX bytecode and web assets with no CP
 4. After Discord connects, tap **Plugins** in the Android toolbar, or open **User Settings → Vencord**. Enable **CharacterCounter**, type a draft and reload to check persistence. Try **QuickCSS** with `:root { --font-primary: monospace; }`, save and then clear it. The original **Themes** and **Backup & Restore** tabs support file selection. The Android export dialog offers the JSON for copying.
 5. Check [plugin compatibility](PLUGINS.md) for all 29 exclusions and limits of the 159 bundled definitions, which include core and API plugins. Registration alone does not guarantee that each plugin works on the current Discord build.
 
-Test APKs use the builder's Android debug key with app and WebView debugging disabled. Different machines or fresh CI runners can produce different signing keys. Android rejects an in-place upgrade with a different key. Export your Vencord settings before uninstalling because uninstalling clears app data. Keep backups private.
+Use the signed APK from [GitHub Releases](https://github.com/foreverh561-a11y/Vencord-android/releases) to update an existing installation. The CI test artifact uses a temporary key. Android rejects updates signed by another key. Keep your installed copy and its data if Android reports a conflict. The [release guide](RELEASING.md) lists the original signing fingerprint.
 
 ## Build and verify
 
@@ -24,6 +24,8 @@ pnpm test:ts
 pnpm test:android
 (cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug)
 pnpm test:android:browser
+node scripts/testAndroidLatency.mjs
+node scripts/testAndroidVoice.mjs
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
 unzip -p "$APK" assets/vencord.js | cmp - dist/android/vencord.js
@@ -36,15 +38,18 @@ When using the source ZIP without Git metadata, set `VENCORD_HASH=source` and `V
 ## Runtime and remaining integration work
 
 - AndroidX WebKit installs the renderer before page scripts. Only the top frame on the exact HTTPS Discord origin can invoke the native bridge. The settings snapshot is refreshed for subsequent documents. QuickCSS and Vencord settings each have a 1 MiB UTF-8 limit in private preferences. Themes and plugin DataStore entries use WebView IndexedDB.
-- Discord manages its own WebView session. The app has no custom sign-in form, token reader, cookie export, request logger, shell bridge or arbitrary file API. The bridge supports two preference keys and user-confirmed HTTPS destinations. Cloud sync and automatic updates are disabled.
+- Discord manages its own WebView session. The app has no custom sign-in form, token reader, cookie export, request logger, shell bridge or arbitrary file API. The bridge supports two preference keys and user-confirmed HTTPS destinations. Cloud sync and the desktop updater are disabled. Android manages its own updates independently of the Discord page.
 - File selection uses the system document picker. Camera and microphone requests need a trusted Discord origin, confirmation and Android runtime permissions. Android WebView media codecs, Bluetooth routing, background calls, file uploads, clipboard behavior, sign-in challenges and touch interaction still need verification on the MagicPad.
 - There is no background push service, screen sharing, native download manager, or desktop IPC. External themes and some plugin services can be limited by Discord's content security policy. Webpack and UI changes on Discord's servers may break individual patches.
 
-## Android build 2
+## Android build 3
 
-Install the APK signed with your original build key over the existing package. Keep the app installed and retain its storage. The CI artifact uses a temporary runner key for tests. An APK with a different certificate cannot update your installed copy.
+- The app checks the public repository for stable releases at startup. Use the download arrow next to **Plugins** to check manually. **Remind Me Later** silences automatic prompts for this build for 24 hours. Manual checks remain available. Update requests run in Android, outside the WebView, without Discord credentials.
+- Choose **Download and Install**. The app checks size, SHA-256, package name, newer version code and the installed signing identity. If prompted, allow installation from Vencord Android in Android Settings. Review the package installer prompt. A failed or interrupted transfer can be retried. A verified cached APK is checked again before reuse.
+- Tap **☰** in a compact window. Scroll the server rail and the channel or DM list separately. Tap a channel to return to the conversation. Back, Escape, the close button and tapping the backdrop also dismiss the drawer. Widen the window to restore the desktop columns.
+- With **MessageLatency** enabled, tap its icon beside a username and tap again or outside to dismiss. **Show Millis** controls the existing plugin formatter. Mouse hover remains available.
 
-- Enable **VoiceMessages** and reload if prompted. Tap the microphone in the chat bar, then **Start recording**. Grant microphone access to Discord and Android. Stop and play the preview, cancel to discard, or send it to the original chat.
+- Enable **VoiceMessages** and reload if prompted. Tap the microphone in the chat bar to open the inline recorder. Grant microphone access to Discord and Android. Stop and play the preview, cancel to discard, or send it to the original chat.
 - For generic attachments, Android 13+ offers **Photos and videos** and **Files**. Selected content URIs go to the same Discord attachment flow. DocumentsUI is the fallback on older devices.
 - Resize the window with a draft open. In narrow windows, use the menu button to show the channel sidebar. A stationary press on supported Vencord controls requests hover information. Mouse, keyboard and ordinary tap actions remain available.
 - A bundled subset of Noto Sans Math covers 1,034 mathematical letters and symbols including ℬ and 𝓑. The subset is distributed under the [SIL Open Font License](fonts/OFL.txt). Other glyphs continue to depend on Discord and system fonts.

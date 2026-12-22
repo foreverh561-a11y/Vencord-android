@@ -67,6 +67,8 @@
         "oxlint-tsgolint": "catalog:",
         "p-limit": "catalog:",
         "puppeteer-core": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
         "standalone-electron-types": "catalog:",
         "svgo": "catalog:",
         "ts-patch": "catalog:",

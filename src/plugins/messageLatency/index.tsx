@@ -10,7 +10,8 @@ import { Devs } from "@utils/constants";
 import { isNonNullish } from "@utils/guards";
 import definePlugin, { OptionType } from "@utils/types";
 import { Message } from "@vencord/discord-types";
-import { AuthenticationStore, SnowflakeUtils, Tooltip } from "@webpack/common";
+import { AuthenticationStore, SnowflakeUtils, Tooltip, useEffect, useRef, useState } from "@webpack/common";
+import type { ComponentProps, FunctionComponent, ReactNode } from "react";
 
 type FillValue = ("status-danger" | "status-warning" | "status-positive" | "text-muted");
 type Fill = [FillValue, FillValue, FillValue];
@@ -25,6 +26,8 @@ interface Diff {
 }
 
 const DISCORD_KT_DELAY = 1471228928;
+
+let renderTooltip: FunctionComponent<{ message: Message; }>;
 
 export default definePlugin({
     name: "MessageLatency",
@@ -145,7 +148,8 @@ export default definePlugin({
     },
 
     Tooltip() {
-        return ErrorBoundary.wrap(({ message }: { message: Message; }) => {
+        return renderTooltip ??= ErrorBoundary.wrap(({ message }: { message: Message; }) => {
+            this.settings.use();
             const d = this.latencyTooltipData(message);
 
             if (!isNonNullish(d)) return null;
@@ -157,27 +161,16 @@ export default definePlugin({
                 text = (d.ahead ? `This user's clock is ${d.delta} ahead.` : `This message was sent with a delay of ${d.delta}.`) + (d.isDiscordKotlin ? " User is suspected to be on an old Discord Android client." : "");
             }
 
-            return <Tooltip
-                text={text}
-                position="top"
-            >
-                {props => <this.Icon delta={d.delta} fill={d.fill} props={props} />}
-            </Tooltip>;
+            const icon = (props: ComponentProps<"svg">) => <this.Icon delta={d.delta} fill={d.fill} props={props} />;
+            if (IS_ANDROID) return <AndroidTooltip text={text}>{icon}</AndroidTooltip>;
+            return <Tooltip text={text} position="top">{icon}</Tooltip>;
         }, { noop: true });
     },
 
     Icon({ delta, fill, props }: {
         delta: string | null;
         fill: Fill,
-        props: {
-            onClick(): void;
-            onMouseEnter(): void;
-            onMouseLeave(): void;
-            onContextMenu(): void;
-            onFocus(): void;
-            onBlur(): void;
-            "aria-label"?: string;
-        };
+        props: ComponentProps<"svg">;
     }) {
         return <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -206,3 +199,60 @@ export default definePlugin({
         </svg>;
     }
 });
+
+function AndroidTooltip({ text, children }: {
+    text: string;
+    children(props: ComponentProps<"svg">): ReactNode;
+}) {
+    const icon = useRef<SVGSVGElement>(null);
+    const [pinned, setPinned] = useState(false);
+    useEffect(() => {
+        if (!pinned) return;
+
+        function close() {
+            setPinned(false);
+        }
+        function outside(event: PointerEvent) {
+            if (!icon.current?.contains(event.target as Node))
+                close();
+        }
+        function escape(event: KeyboardEvent) {
+            if (event.key === "Escape") close();
+        }
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("keydown", escape);
+        window.addEventListener("blur", close);
+        return () => {
+            document.removeEventListener("pointerdown", outside, true);
+            document.removeEventListener("keydown", escape);
+            window.removeEventListener("blur", close);
+        };
+    }, [pinned]);
+
+    // Reset Discord's synthetic hover after a touch dismissal.
+    return <Tooltip key={String(pinned)} text={text} position="top" forceOpen={pinned || undefined} allowOverflow={false}>
+        {props => children({
+            ...props,
+            role: "button",
+            tabIndex: 0,
+            "aria-expanded": pinned,
+            ref: icon,
+            style: {
+                boxSizing: "content-box", padding: "6px", margin: "-6px 2px -6px -6px",
+                verticalAlign: -1, cursor: "pointer", touchAction: "manipulation", pointerEvents: "auto"
+            },
+            onClick(event) {
+                event.stopPropagation();
+                if ((event.nativeEvent as PointerEvent).pointerType === "mouse" && !pinned)
+                    return props.onClick();
+                setPinned(!pinned);
+            },
+            onKeyDown(event) {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                setPinned(!pinned);
+            }
+        })}
+    </Tooltip>;
+}

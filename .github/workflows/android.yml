@@ -103,6 +103,8 @@ jobs:
                       if grep -q '^application-debuggable' badging.txt; then exit 1; fi
                   done
                   pnpm test:android:browser
+                  node scripts/testAndroidLatency.mjs
+                  node scripts/testAndroidVoice.mjs
                   cp "$debug" Vencord-Android-ci-only.apk
                   sha256sum Vencord-Android-ci-only.apk > Vencord-Android-ci-only.apk.sha256
                   git archive -o Vencord-Android-source.zip HEAD

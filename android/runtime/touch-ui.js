@@ -20,6 +20,7 @@ export function resizeDesktop(width) {
     // The previous page scale may make matchMedia briefly report a desktop
     // width during a resize. Use the actual width supplied by Android instead.
     compactWindow = width < 760;
+    if (!compactWindow) closeNavigation();
     const canvas = compactWindow ? 700 : 960;
     const content = width < canvas
         ? `width=${canvas}, initial-scale=${width / canvas}, interactive-widget=resizes-content`

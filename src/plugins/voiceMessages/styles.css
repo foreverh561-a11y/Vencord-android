@@ -48,3 +48,61 @@
 .vc-vmsg-error {
     color: var(--text-feedback-critical, #ff5c5c);
 }
+
+.vc-vmsg-anchor {
+    display: flex;
+}
+
+.vc-vmsg-inline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px;
+    margin-bottom: 6px;
+    background: var(--background-base-lower, #232428);
+    color: var(--text-default, white);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    font-size: 14px;
+    zoom: var(--vc-android-zoom, 1);
+}
+
+.vc-vmsg-inline button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 20px;
+    background: var(--background-mod-subtle, #35363c);
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.vc-vmsg-inline .vc-vmsg-primary {
+    margin-inline-start: auto;
+    background: #5865f2;
+    color: white;
+}
+
+.vc-vmsg-inline audio,
+.vc-vmsg-inline canvas {
+    flex: 1 1 60px;
+    width: 0;
+    min-width: 40px;
+    height: 36px;
+}
+
+.vc-vmsg-inline audio {
+    color-scheme: dark;
+    min-width: min(180px, 100%);
+}
+
+.vc-vmsg-inline time {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--text-feedback-critical, #ff7b83);
+}
