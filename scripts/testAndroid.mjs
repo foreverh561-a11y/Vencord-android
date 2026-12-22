@@ -24,6 +24,12 @@ const fixture = `<!doctype html><script>
     }
     require.c = {};
     require.m = {
+        2(module) {
+            const b = { default: { getSuperProperties: () => ({ os: "Linux", browser: "Chrome", device: "", build: 123 }) } };
+            const t = "active", Y = {};
+            Y.handleIdentify=()=>({properties:{...b.default.getSuperProperties(),client_app_state:t,is_fast_connect:!1,gateway_connect_reasons:[]}});
+            module.exports = Y;
+        },
         1(module) {
             const root = { key: "$Root", buildLayout: () => [{ key: "billing_section" }] };
             module.exports = root.buildLayout().map(section => section);
@@ -31,6 +37,7 @@ const fixture = `<!doctype html><script>
     };
     require.p = "/assets/";
     window.sections = require(1);
+    window.gateway = require(2);
 </script><iframe src="/frame"></iframe>`;
 
 function installHost(preferences) {
@@ -81,6 +88,26 @@ try {
     }
 
     const firstLoad = await load();
+    const identity = await page.evaluate(() => {
+        const normal = window.gateway.handleIdentify().properties;
+        const before = JSON.stringify;
+        const agent = navigator.userAgent;
+        performance.mark("FastConnect-identify-handler-running");
+        const resume = JSON.stringify({ op: 6, d: { seq: 9 } });
+        const fast = JSON.parse(JSON.stringify({ op: 2, d: {
+            properties: { browser: "Chrome", os: "Linux", is_fast_connect: true, build: 123 }
+        } })).d.properties;
+        return { normal, fast, resume, restored: before === JSON.stringify, sameAgent: agent === navigator.userAgent };
+    });
+    for (const props of [identity.normal, identity.fast]) {
+        assert.equal(props.os, "Android");
+        assert.equal(props.browser, "Discord Android");
+        assert.equal(props.device, "Android");
+        assert.equal(props.build, 123);
+    }
+    assert.equal(identity.resume, JSON.stringify({ op: 6, d: { seq: 9 } }));
+    assert.ok(identity.restored && identity.sameAgent);
+    console.log("Both Android Identify paths passed with unchanged resume and user agent.");
     const startup = await page.evaluate(() => ({
         required: Vencord.Plugins.plugins.Settings.required,
         excluded: "OpenInApp" in Vencord.Plugins.plugins,

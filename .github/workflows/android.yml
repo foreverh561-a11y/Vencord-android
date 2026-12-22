@@ -44,8 +44,8 @@ jobs:
                   (( code >= 3 && code <= 2100000000 ))
                   echo "code=$code" >> "$GITHUB_OUTPUT"
                   echo "CODE=$code" >> "$GITHUB_ENV"
-                  # The first release is signed before its commit trailer can be added.
-                  if (( code == 3 )); then
+                  # Build 4 is signed before its commit trailer can be added.
+                  if (( code == 4 )); then
                       echo "VENCORD_HASH=$(git rev-parse 'HEAD^{tree}' | cut -c1-12)" >> "$GITHUB_ENV"
                       echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD^)000" >> "$GITHUB_ENV"
                   fi
@@ -53,7 +53,7 @@ jobs:
                       bootstrap=$(git log -1 --format='%(trailers:key=Android-Signed-Blob,valueonly)')
                       if [[ "$BEFORE" =~ ^0+$ ]]; then BEFORE=HEAD^; fi
                       changes=$(git diff --name-only "$BEFORE" HEAD -- scripts/release/android.md)
-                      if [[ -n "$changes" || ( "$code" == 3 && -n "$bootstrap" ) ]]; then
+                      if [[ -n "$changes" || ( "$code" == 4 && -n "$bootstrap" ) ]]; then
                           echo 'publish=true' >> "$GITHUB_OUTPUT"
                       fi
                   elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$DISPATCH" == true ]]; then
@@ -172,8 +172,8 @@ jobs:
                   apksigner sign --ks "$store" --ks-key-alias "$ANDROID_KEY_ALIAS" \
                       --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
                       --out "Vencord-Android-$CODE.apk" app-release-unsigned.apk
-            - name: Accept the locally signed first release only
-              if: steps.sign.outputs.missing == 'true' && env.CODE == '3'
+            - name: Accept the locally signed build 4 only
+              if: steps.sign.outputs.missing == 'true' && env.CODE == '4'
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -184,7 +184,7 @@ jobs:
                   digest=$(sed -n 's/^Android-Signed-SHA256: //p' trailers.txt)
                   if [[ -z "$blob$digest" ]]; then exit 0; fi
                   [[ "$blob" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^[0-9a-f]{64}$ ]]
-                  apk="Vencord-Android-3.apk"
+                  apk="Vencord-Android-4.apk"
                   gh api "$repo/blobs/$blob" --jq .content | base64 --decode > "$apk"
                   [[ "$(git hash-object "$apk")" == "$blob" ]]
                   echo "$digest  $apk" | sha256sum --check

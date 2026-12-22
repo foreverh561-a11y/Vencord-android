@@ -13,6 +13,7 @@ const fontBytes = Uint8Array.from(atob(displayMath), c => c.charCodeAt(0));
 document.fonts.add(new FontFace("DisplayMath", fontBytes));
 
 export * from "../../src/Vencord";
+import "./gateway";
 export { closeNavigation, resizeDesktop } from "./touch-ui.js";
 
 import { openSettingsTabModal, PluginsTab } from "@components/settings";

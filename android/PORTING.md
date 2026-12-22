@@ -53,3 +53,9 @@ When using the source ZIP without Git metadata, set `VENCORD_HASH=source` and `V
 - For generic attachments, Android 13+ offers **Photos and videos** and **Files**. Selected content URIs go to the same Discord attachment flow. DocumentsUI is the fallback on older devices.
 - Resize the window with a draft open. In narrow windows, use the menu button to show the channel sidebar. A stationary press on supported Vencord controls requests hover information. Mouse, keyboard and ordinary tap actions remain available.
 - A bundled subset of Noto Sans Math covers 1,034 mathematical letters and symbols including ℬ and 𝓑. The subset is distributed under the [SIL Open Font License](fonts/OFL.txt). Other glyphs continue to depend on Discord and system fonts.
+
+## Android build 4
+
+The APK sets Android OS, device and browser labels only in the properties of Discord’s existing Gateway Identify. The normal connection uses a Vencord Webpack patch. The early path runs before Webpack and temporarily adjusts serialization during Discord’s synchronous FastConnect identify handler. Both depend on the current Discord client implementation. Neither opens a socket, sends a separate presence update, edits PlatformIndicators or forces a new login. Resume reuses the existing session.
+
+Discord decides which client statuses it publishes. A resumed session can retain its earlier classification. Simultaneous sessions, visibility settings and the observing client can affect the displayed icon. Check from another account in a shared server while the Android account is visibly online. The local indicator alone cannot verify remote presence. The automated tests cover outgoing metadata using offline fixtures and do not authenticate any account.
