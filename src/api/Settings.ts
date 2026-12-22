@@ -20,7 +20,7 @@ import { SettingsStore as SettingsStoreClass } from "@shared/SettingsStore";
 import { Logger } from "@utils/Logger";
 import { mergeDefaults } from "@utils/mergeDefaults";
 import { DefinedSettings, OptionType, SettingsChecks, SettingsDefinition } from "@utils/types";
-import { useEffect, useReducer } from "@webpack/common";
+import { showToast, useEffect, useReducer } from "@webpack/common";
 
 import plugins from "~plugins";
 
@@ -134,6 +134,7 @@ const DefaultSettings: Settings = {
 
 const settings = !IS_REPORTER ? VencordNative.settings.get() : {} as Settings;
 mergeDefaults(settings, DefaultSettings);
+if (IS_ANDROID) settings.notifications.useNative = "never";
 
 export const SettingsStore = new SettingsStoreClass(settings, {
     readOnly: true,
@@ -177,7 +178,10 @@ export const SettingsStore = new SettingsStoreClass(settings, {
 if (!IS_REPORTER) {
     SettingsStore.addGlobalChangeListener((_, path) => {
         SettingsStore.plain.cloud.settingsSyncVersion = Date.now();
-        VencordNative.settings.set(SettingsStore.plain, path);
+        const saved = VencordNative.settings.set(SettingsStore.plain, path);
+        if (IS_ANDROID) saved.catch(() => {
+            showToast({ text: "Vencord could not save settings on this device.", variant: "critical" });
+        });
     });
 }
 

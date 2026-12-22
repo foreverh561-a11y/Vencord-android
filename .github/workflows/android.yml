@@ -1,0 +1,63 @@
+name: Android APK
+on:
+    push:
+        branches: [android-port]
+    pull_request:
+        branches: [android-port]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    apk:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+              with:
+                  distribution: temurin
+                  java-version: 21
+                  cache: gradle
+
+            - name: Install dependencies
+              run: |
+                  pnpm install --frozen-lockfile
+                  sdkmanager "platforms;android-35" "build-tools;35.0.0"
+            - name: Test renderer and plugin selection
+              run: |
+                  pnpm test:ts
+                  pnpm test:android
+            - name: Build APK and run Android tests
+              working-directory: android
+              run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+            - name: Exercise the packaged renderer offline
+              run: |
+                  APK=android/app/build/outputs/apk/debug/app-debug.apk
+                  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+                  unzip -p "$APK" assets/vencord.js | cmp - dist/android/vencord.js
+                  unzip -p "$APK" assets/LICENSE | cmp - LICENSE
+                  unzip -p "$APK" assets/OFL.txt | cmp - android/fonts/OFL.txt
+                  "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
+                  "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > badging.txt
+                  grep -F "package: name='dev.vencord.android' versionCode='2'" badging.txt
+                  pnpm test:android:browser
+                  cp "$APK" Vencord-Android-ci-only.apk
+                  sha256sum Vencord-Android-ci-only.apk > Vencord-Android-ci-only.apk.sha256
+                  git archive -o Vencord-Android-source.zip HEAD
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: Vencord-Android-${{ github.sha }}
+                  if-no-files-found: error
+                  path: |
+                      Vencord-Android-ci-only.apk
+                      Vencord-Android-ci-only.apk.sha256
+                      Vencord-Android-source.zip

@@ -36,6 +36,7 @@ export async function importSettings(data: string) {
     try {
         var parsed = JSON.parse(data);
     } catch (err) {
+        if (IS_ANDROID) throw new Error("Could not parse the settings file as JSON");
         console.log(data);
         throw new Error("Failed to parse JSON: " + String(err));
     }
@@ -44,6 +45,11 @@ export async function importSettings(data: string) {
         throw new Error("Unsafe Settings");
 
     if ("settings" in parsed && "quickCss" in parsed) {
+        if (IS_ANDROID) {
+            const { validateBackup } = require("../../../android/runtime/preferences");
+            validateBackup(parsed.settings, parsed.quickCss);
+            if (parsed.settings.notifications) parsed.settings.notifications.useNative = "never";
+        }
         Object.assign(PlainSettings, parsed.settings);
         await VencordNative.settings.set(parsed.settings);
         await VencordNative.quickCss.set(parsed.quickCss);
@@ -58,6 +64,15 @@ export async function exportSettings({ minify }: { minify?: boolean; } = {}) {
 }
 
 export async function downloadSettingsBackup() {
+    if (IS_ANDROID) {
+        const { openSettingsExport } = require("@components/settings/AndroidTextEditor");
+        try {
+            openSettingsExport(await exportSettings());
+        } catch {
+            showToast({ text: "Could not export Vencord settings.", variant: "critical" });
+        }
+        return;
+    }
     const filename = `vencord-settings-backup-${moment().format("YYYY-MM-DD")}.json`;
     const backup = await exportSettings();
     const data = new TextEncoder().encode(backup);
@@ -97,7 +112,7 @@ export async function uploadSettingsBackup(showToast = true): Promise<void> {
                 await importSettings(reader.result as string);
                 if (showToast) toastSuccess();
             } catch (err) {
-                logger.error(err);
+                if (!IS_ANDROID) logger.error(err);
                 if (showToast) toastFailure(err);
             }
         };

@@ -18,12 +18,12 @@
 
 import "./styles.css";
 
-import { isPluginEnabled } from "@api/PluginManager";
+import { isPluginEnabled, plugins } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Flex } from "@components/Flex";
 import { CopyIcon, LinkIcon } from "@components/Icons";
-import OpenInAppPlugin from "@plugins/openInApp";
+import type OpenInAppPlugin from "@plugins/openInApp";
 import { Devs } from "@utils/constants";
 import { copyWithToast } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
@@ -132,9 +132,10 @@ function CompactConnectionComponent({ connection, theme }: { connection: Connect
                         target="_blank"
                         rel="noreferrer"
                         onClick={e => {
-                            if (isPluginEnabled(OpenInAppPlugin.name)) {
+                            const openInApp = plugins.OpenInApp as typeof OpenInAppPlugin | undefined;
+                            if (openInApp && isPluginEnabled(openInApp.name)) {
                                 // handleLink will .preventDefault() if applicable
-                                OpenInAppPlugin.handleLink(e.currentTarget, e);
+                                openInApp.handleLink(e.currentTarget, e);
                             }
                         }}
                     >

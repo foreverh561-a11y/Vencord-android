@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.20'
+}
+
+android {
+    namespace 'dev.vencord.android'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'dev.vencord.android'
+        minSdk 28
+        targetSdk 35
+        versionCode 2
+        versionName '1.15.22-android.2'
+    }
+
+    buildTypes {
+        debug { debuggable false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets.main.java.srcDir '../runtime'
+    sourceSets.main.assets.srcDir '../../dist/android'
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.13.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+def bundleVencord = tasks.register('bundleVencord', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    if (!new File(workingDir, ".git").exists()) {
+        environment "VENCORD_HASH", System.getenv("VENCORD_HASH") ?: "source"
+        environment "VENCORD_REMOTE", System.getenv("VENCORD_REMOTE") ?: "foreverh561-a11y/Vencord-android"
+    }
+    commandLine 'node', 'scripts/build/buildAndroid.mjs', '--dev'
+}
+
+tasks.named('preBuild').configure { dependsOn bundleVencord }

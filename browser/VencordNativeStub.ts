@@ -23,12 +23,13 @@
 // Only import pure modules that don't import other parts of Vencord.
 import * as DataStore from "@api/DataStore";
 import type { Settings } from "@api/Settings";
-import { getThemeInfo } from "@main/themes";
 import { debounce } from "@shared/debounce";
 import { localStorage } from "@utils/localStorage";
 import { getStylusWebStoreUrl } from "@utils/web";
 import { EXTENSION_BASE_URL, metaReady, RENDERER_CSS_URL } from "@utils/web-metadata";
 import monacoHtmlLocal from "file://monacoWin.html?minify";
+
+import { webThemes } from "./themes";
 
 // listeners for ipc.on
 const cssListeners = new Set<(css: string) => void>();
@@ -37,23 +38,11 @@ const NOOP_ASYNC = async () => { };
 
 const setCssDebounced = debounce((css: string) => VencordNative.quickCss.set(css));
 
-const themeStore = DataStore.createStore("VencordThemes", "VencordThemeData");
-
 let win: Window;
 
 // probably should make this less cursed at some point
 window.VencordNative = {
-    themes: {
-        uploadTheme: (fileName: string, fileData: string) => DataStore.set(fileName, fileData, themeStore),
-        deleteTheme: (fileName: string) => DataStore.del(fileName, themeStore),
-        getThemesList: () => DataStore.entries(themeStore).then(entries =>
-            entries.map(([name, css]) => getThemeInfo(css, name.toString()))
-        ),
-        getThemeData: (fileName: string) => DataStore.get(fileName, themeStore),
-        getSystemValues: async () => ({}),
-
-        openFolder: async () => Promise.reject("themes:openFolder is not supported on web"),
-    },
+    themes: webThemes,
 
     native: {
         getVersions: () => ({}),

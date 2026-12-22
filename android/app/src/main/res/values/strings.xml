@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="app_name">Vencord Android</string>
+    <string name="loading">Loading Discord…</string>
+    <string name="loaded">Vencord loaded</string>
+    <string name="hooked">Vencord · Webpack connected</string>
+    <string name="failed">Vencord did not start</string>
+    <string name="offline">Discord unavailable</string>
+    <string name="plugins">Plugins</string>
+    <string name="reload">Reload</string>
+    <string name="webview_required">Install or update the system WebView to Chromium 120 or newer with document-start scripts and web messaging, then reopen the app.</string>
+    <string name="wait_for_discord">Plugins are available once Discord connects to your account.</string>
+    <string name="external_link">Open %1$s outside Vencord?</string>
+    <string name="open">Open</string>
+    <string name="open_failed">No app could open that link.</string>
+    <string name="no_picker">A system document picker is required for uploads.</string>
+    <string name="allow_media">Allow discord.com to use %1$s?</string>
+    <string name="camera">the camera</string>
+    <string name="microphone">the microphone</string>
+    <string name="both">the microphone and camera</string>
+    <string name="allow">Allow</string>
+    <string-array name="upload_sources">
+        <item>Photos and videos</item>
+        <item>Files</item>
+    </string-array>
+</resources>

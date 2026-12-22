@@ -42,6 +42,7 @@ const commonOptions = {
     ],
     define: stringifyValues({
         IS_WEB: true,
+        IS_ANDROID: false,
         IS_EXTENSION: false,
         IS_USERSCRIPT: false,
         IS_STANDALONE,

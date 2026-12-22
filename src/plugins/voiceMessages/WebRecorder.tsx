@@ -17,108 +17,102 @@
 */
 
 import { Button } from "@components/Button";
-import { Logger } from "@utils/Logger";
 import { useFluxSubscription } from "@utils/react";
-import { MediaEngineStore, useRef, useState } from "@webpack/common";
+import { MediaEngineStore, showToast, useEffect, useRef, useState } from "@webpack/common";
 
 import type { VoiceRecorder } from ".";
 import { settings } from "./settings";
-import { webmToOgg } from "./webmToOgg";
-
-const OGG_OPUS = "audio/ogg; codecs=opus";
-
-async function tryRemux(webm: Blob) {
-    try {
-        return webmToOgg(await webm.arrayBuffer());
-    } catch (e) {
-        new Logger("VoiceMessages").error("Failed to remux WebM to Ogg, falling back to WebM", e);
-        return webm;
-    }
-}
+import { finishWebRecording, startWebRecording } from "./startWebRecording";
 
 export const VoiceRecorderWeb: VoiceRecorder = ({ setAudioBlob, onRecordingChange }) => {
-    const [recording, setRecording] = useState(false);
-    const [paused, setPaused] = useState(false);
-    const [recorder, setRecorder] = useState<MediaRecorder>();
-    const [chunks, setChunks] = useState<Blob[]>([]);
+    const [phase, setPhase] = useState<"idle" | "requesting" | "recording" | "paused" | "finishing">("idle");
+    const active = useRef<MediaRecorder | null>(null);
     const closed = useRef(false);
 
-    useFluxSubscription("VENCORD_STOP_RECORDING", () => {
+    function cancel() {
         closed.current = true;
-        stopRecording();
-    });
-
-    function changeRecording(recording: boolean) {
-        setRecording(recording);
-        onRecordingChange?.(recording);
+        const recorder = active.current;
+        active.current = null;
+        if (recorder && recorder.state !== "inactive") recorder.stop();
+        recorder?.stream.getTracks().forEach(track => track.stop());
     }
 
-    function stopRecording() {
-        if (recording && recorder) {
-            recorder.addEventListener("stop", async () => {
-                const blob = new Blob(chunks, { type: recorder.mimeType });
-                setAudioBlob(blob.type.startsWith("audio/webm") ? await tryRemux(blob) : blob);
+    useFluxSubscription("VENCORD_STOP_RECORDING", cancel);
+    useEffect(() => {
+        closed.current = false;
+        return cancel;
+    }, []);
 
-                changeRecording(false);
-            });
-            recorder.stop();
+    function reset() {
+        active.current = null;
+        setPhase("idle");
+        onRecordingChange(false);
+    }
+
+    async function toggleRecording() {
+        if (active.current) {
+            if (active.current.state === "inactive") return;
+            setPhase("finishing");
+            active.current.stop();
+            return;
+        }
+        if (phase !== "idle") return;
+
+        setPhase("requesting");
+        onRecordingChange(true);
+        const result = await startWebRecording({
+            echoCancellation: settings.store.echoCancellation,
+            noiseSuppression: settings.store.noiseSuppression,
+            deviceId: IS_ANDROID ? undefined : MediaEngineStore.getInputDeviceId()
+        }, closed);
+        if (!result || closed.current) return;
+        if (!result.recorder) {
+            reset();
+            showToast({ text: result.error, variant: "critical" });
+            return;
+        }
+
+        const { recorder, chunks } = result;
+        active.current = recorder;
+        setPhase("recording");
+        let failed = false;
+        recorder.onerror = () => failed = true;
+        recorder.onstop = async () => {
             recorder.stream.getTracks().forEach(track => track.stop());
-        }
+            if (closed.current) return;
+            try {
+                if (failed) throw new Error("Recording interrupted");
+                const blob = await finishWebRecording(chunks, recorder.mimeType);
+                if (!closed.current) setAudioBlob(blob);
+            } catch {
+                if (!closed.current) showToast({ text: "Could not prepare the recording. Try recording again.", variant: "critical" });
+            } finally {
+                if (!closed.current) reset();
+            }
+        };
     }
 
-
-    function toggleRecording() {
-        const nowRecording = !recording;
-
-        if (nowRecording) {
-            navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: settings.store.echoCancellation,
-                    noiseSuppression: settings.store.noiseSuppression,
-                    deviceId: MediaEngineStore.getInputDeviceId()
-                }
-            }).then(stream => {
-                // mic permission can resolve after the modal has closed
-                if (closed.current) {
-                    stream.getTracks().forEach(track => track.stop());
-                    return;
-                }
-
-                const chunks = [] as Blob[];
-                setChunks(chunks);
-
-                // Chromium can't record Ogg, so record WebM and remux it on stop
-                const recorder = new MediaRecorder(stream, {
-                    mimeType: MediaRecorder.isTypeSupported(OGG_OPUS) ? OGG_OPUS : "audio/webm; codecs=opus"
-                });
-                setRecorder(recorder);
-                recorder.addEventListener("dataavailable", e => {
-                    chunks.push(e.data);
-                });
-                recorder.start();
-
-                changeRecording(true);
-            });
-        } else {
-            stopRecording();
-        }
-    }
-
+    const waiting = phase === "requesting" || phase === "finishing";
     return (
         <>
-            <Button onClick={toggleRecording}>
-                {recording ? "Stop" : "Start"} recording
+            <Button disabled={waiting} onClick={toggleRecording}>
+                {phase === "requesting" ? "Waiting for mic…" : phase === "finishing" ? "Preparing…" : phase === "idle" ? "Start recording" : "Stop recording"}
             </Button>
-
             <Button
-                disabled={!recording}
+                disabled={waiting || phase === "idle"}
                 onClick={() => {
-                    setPaused(!paused);
-                    if (paused) recorder?.resume();
-                    else recorder?.pause();
+                    const recorder = active.current;
+                    if (!recorder || recorder.state === "inactive") return;
+                    if (recorder.state === "paused") {
+                        recorder.resume();
+                        setPhase("recording");
+                    } else {
+                        recorder.pause();
+                        setPhase("paused");
+                    }
                 }}
             >
-                {paused ? "Resume" : "Pause"} recording
+                {phase === "paused" ? "Resume" : "Pause"} recording
             </Button>
         </>
     );

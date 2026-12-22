@@ -1,5 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Experimental Android port; not yet connected to Discord.
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 export interface AndroidHost {
     readPreference(key: string): Promise<string | null>;
     writePreference(key: string, value: string): Promise<void>;
@@ -16,19 +20,23 @@ export interface AndroidCapabilities {
     openExternal(url: string): Promise<void>;
 }
 
+export function parseSettings<T>(raw: string | null, fallback: T, validate: (value: unknown) => value is T) {
+    if (raw === null) return fallback;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        return validate(parsed) ? parsed : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 export function createAndroidCapabilities(host: AndroidHost): AndroidCapabilities {
     return {
         platform: "android",
         supportsWindowsMaterial: false,
         async readSettings<T>(fallback: T, validate: (value: unknown) => value is T) {
             const raw = await host.readPreference("vencord.settings");
-            if (raw === null) return fallback;
-            try {
-                const parsed: unknown = JSON.parse(raw);
-                return validate(parsed) ? parsed : fallback;
-            } catch {
-                return fallback;
-            }
+            return parseSettings(raw, fallback, validate);
         },
         async writeSettings<T>(value: T) {
             const serialized = JSON.stringify(value);

@@ -32,6 +32,7 @@ import { optimize as optimizeSvg } from "svgo";
 import { promisify } from "util";
 
 import { getPluginTarget } from "../utils.mjs";
+import { getAndroidExclusion } from "./androidPlugins.mjs";
 
 /** @type {import("../../package.json")} */
 const PackageJSON = JSON.parse(readFileSync("package.json", "utf-8"));
@@ -145,7 +146,7 @@ export const makeAllPackagesExternalPlugin = {
 };
 
 /**
- * @type {(kind: "web" | "discordDesktop" | "vesktop") => import("esbuild").Plugin}
+ * @type {(kind: "web" | "android" | "discordDesktop" | "vesktop") => import("esbuild").Plugin}
  */
 export const globPlugins = kind => ({
     name: "glob-plugins",
@@ -159,7 +160,8 @@ export const globPlugins = kind => ({
         });
 
         build.onLoad({ filter, namespace: "import-plugins" }, async () => {
-            const pluginDirs = ["plugins/_api", "plugins/_core", "plugins", "userplugins"];
+            const pluginDirs = ["plugins/_api", "plugins/_core", "plugins"];
+            if (kind !== "android") pluginDirs.push("userplugins");
             let code = "";
             let pluginsCode = "\n";
             let metaCode = "\n";
@@ -178,7 +180,14 @@ export const globPlugins = kind => ({
 
                     const target = getPluginTarget(fileName);
 
-                    if (target && !IS_REPORTER) {
+                    if (kind === "android") {
+                        const name = await resolvePluginName(fullDir, file);
+                        const androidReason = getAndroidExclusion(name, target);
+                        if (androidReason) {
+                            excludedCode += `${JSON.stringify(name)}:${JSON.stringify({ androidReason })},\n`;
+                            continue;
+                        }
+                    } else if (target && !IS_REPORTER) {
                         const excluded =
                             (target === "dev" && !IS_DEV) ||
                             (target === "web" && kind === "discordDesktop") ||

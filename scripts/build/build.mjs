@@ -31,6 +31,7 @@ const defines = stringifyValues({
     IS_ANTI_CRASH_TEST,
     IS_UPDATER_DISABLED,
     IS_WEB: false,
+    IS_ANDROID: false,
     IS_EXTENSION: false,
     IS_USERSCRIPT: false,
     VERSION,

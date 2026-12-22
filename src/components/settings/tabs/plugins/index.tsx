@@ -108,7 +108,7 @@ function ExcludedPluginsList({ search }: { search: string; }) {
                     <ul>
                         {matchingExcludedPlugins.map(([name, reason]) => (
                             <li key={name}>
-                                <b>{name}</b>: Only available on the {ExcludedReasons[reason]}
+                                <b>{name}</b> — {typeof reason === "string" ? `Only available on the ${ExcludedReasons[reason]}` : reason.androidReason}
                             </li>
                         ))}
                     </ul>

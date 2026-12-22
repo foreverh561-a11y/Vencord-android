@@ -25,7 +25,7 @@ declare module "~plugins" {
         folderName: string;
         userPlugin: boolean;
     }>;
-    export const ExcludedPlugins: Record<string, PluginTarget>;
+    export const ExcludedPlugins: Record<string, PluginTarget | { androidReason: string; }>;
 }
 
 declare module "~git-hash" {

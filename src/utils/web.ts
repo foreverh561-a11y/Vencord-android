@@ -44,13 +44,18 @@ export function chooseFile(mimeTypes: string) {
         input.type = "file";
         input.style.display = "none";
         input.accept = mimeTypes;
-        input.onchange = async () => {
+        input.onchange = () => {
+            if (IS_ANDROID) input.remove();
             resolve(input.files?.[0] ?? null);
+        };
+        if (IS_ANDROID) input.oncancel = () => {
+            input.remove();
+            resolve(null);
         };
 
         document.body.appendChild(input);
         input.click();
-        setImmediate(() => document.body.removeChild(input));
+        if (!IS_ANDROID) setImmediate(() => document.body.removeChild(input));
     });
 }
 

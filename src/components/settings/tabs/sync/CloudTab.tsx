@@ -255,4 +255,4 @@ function CloudTab() {
     );
 }
 
-export default wrapTab(CloudTab, "Cloud");
+export default IS_ANDROID ? null : wrapTab(CloudTab, "Cloud");

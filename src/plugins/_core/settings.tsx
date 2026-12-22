@@ -194,7 +194,7 @@ export default definePlugin({
                 Component: UpdaterTab,
                 Icon: UpdaterIcon
             }),
-            buildEntry({
+            CloudTab && buildEntry({
                 key: "vencord_cloud",
                 title: "Cloud",
                 panelTitle: "Vencord Cloud",
@@ -268,6 +268,7 @@ export default definePlugin({
     },
 
     get additionalInfo() {
+        if (IS_ANDROID) return " (Android WebView)";
         if (IS_DEV) return " (Dev)";
         if (IS_WEB) return " (Web)";
         if (IS_VESKTOP) return ` (Vesktop v${VesktopNative.app.getVersion()})`;

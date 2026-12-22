@@ -9,24 +9,20 @@ import android.net.Uri
 class AndroidHost(context: Context) {
     private val app = context.applicationContext
     private val preferences = app.getSharedPreferences("vencord", Context.MODE_PRIVATE)
-    private val allowedKeys = setOf("vencord.settings", "vencord.quickCss")
 
     fun readPreference(key: String): String? {
-        require(key in allowedKeys) { "Unsupported preference" }
+        RuntimePolicy.checkPreference(key)
         return preferences.getString(key, null)
     }
 
     fun writePreference(key: String, value: String) {
-        require(key in allowedKeys) { "Unsupported preference" }
-        require(value.toByteArray(Charsets.UTF_8).size <= 1024 * 1024) { "Preference too large" }
-        check(preferences.edit().putString(key, value).commit()) { "Preference write failed" }
+        RuntimePolicy.checkPreference(key, value)
+        preferences.edit().putString(key, value).apply()
     }
 
     fun openHttpsUrl(value: String) {
+        require(RuntimePolicy.externalHost(value) != null)
         val uri = Uri.parse(value)
-        require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null) {
-            "Only HTTPS links without embedded credentials are supported"
-        }
         val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         app.startActivity(intent)

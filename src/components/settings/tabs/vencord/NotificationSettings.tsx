@@ -53,31 +53,37 @@ function NotificationSettings() {
     return (
         <>
             <Heading className={Margins.bottom8}>Notification Style</Heading>
-            {settings.useNative !== "never" && Notification?.permission === "denied" && (
-                <ErrorCard style={{ padding: "1em" }} className={Margins.bottom8}>
-                    <Heading className={Margins.bottom8}>Desktop Notification Permission denied</Heading>
-                    <Paragraph>You have denied Notification Permissions. Thus, Desktop notifications will not work!</Paragraph>
-                </ErrorCard>
+            {IS_ANDROID ? (
+                <Paragraph className={Margins.bottom8}>Vencord notifications appear inside the app on Android.</Paragraph>
+            ) : (
+                <>
+                    {settings.useNative !== "never" && Notification?.permission === "denied" && (
+                        <ErrorCard style={{ padding: "1em" }} className={Margins.bottom8}>
+                            <Heading className={Margins.bottom8}>Desktop Notification Permission denied</Heading>
+                            <Paragraph>You have denied Notification Permissions. Thus, Desktop notifications will not work!</Paragraph>
+                        </ErrorCard>
+                    )}
+                    <Paragraph className={Margins.bottom8}>
+                        Some plugins may show you notifications. These come in two styles:
+                        <ul>
+                            <li><strong>Vencord Notifications</strong>: These are in-app notifications</li>
+                            <li><strong>Desktop Notifications</strong>: Native Desktop notifications (like when you get a ping)</li>
+                        </ul>
+                    </Paragraph>
+                    <Select
+                        placeholder="Notification Style"
+                        options={[
+                            { label: "Only use Desktop notifications when Discord is not focused", value: "not-focused", default: true },
+                            { label: "Always use Desktop notifications", value: "always" },
+                            { label: "Always use Vencord notifications", value: "never" },
+                        ] satisfies Array<{ value: typeof settings["useNative"]; } & Record<string, any>>}
+                        closeOnSelect={true}
+                        select={v => settings.useNative = v}
+                        isSelected={v => v === settings.useNative}
+                        serialize={identity}
+                    />
+                </>
             )}
-            <Paragraph className={Margins.bottom8}>
-                Some plugins may show you notifications. These come in two styles:
-                <ul>
-                    <li><strong>Vencord Notifications</strong>: These are in-app notifications</li>
-                    <li><strong>Desktop Notifications</strong>: Native Desktop notifications (like when you get a ping)</li>
-                </ul>
-            </Paragraph>
-            <Select
-                placeholder="Notification Style"
-                options={[
-                    { label: "Only use Desktop notifications when Discord is not focused", value: "not-focused", default: true },
-                    { label: "Always use Desktop notifications", value: "always" },
-                    { label: "Always use Vencord notifications", value: "never" },
-                ] satisfies Array<{ value: typeof settings["useNative"]; } & Record<string, any>>}
-                closeOnSelect={true}
-                select={v => settings.useNative = v}
-                isSelected={v => v === settings.useNative}
-                serialize={identity}
-            />
 
             <Heading className={Margins.top16 + " " + Margins.bottom8}>Notification Position</Heading>
             <Select

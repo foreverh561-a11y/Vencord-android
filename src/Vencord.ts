@@ -148,7 +148,7 @@ async function init() {
     await onceReady;
     startAllPlugins(StartAt.WebpackReady);
 
-    syncSettings();
+    if (!IS_ANDROID) syncSettings();
 
     if (!IS_WEB && !IS_UPDATER_DISABLED) {
         runUpdateCheck();

@@ -18,11 +18,12 @@
 
 import "./styles.css";
 
+import { ChatBarButton } from "@api/ChatButtons";
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
 import { Heading } from "@components/Heading";
-import { ClockIcon, Microphone } from "@components/Icons";
+import { Microphone } from "@components/Icons";
 import { Link } from "@components/Link";
 import { Margins } from "@components/margins";
 import { Paragraph } from "@components/Paragraph";
@@ -31,10 +32,10 @@ import { classNameFactory } from "@utils/css";
 import { useAwaiter } from "@utils/react";
 import definePlugin from "@utils/types";
 import { chooseFile } from "@utils/web";
-import { CloudUpload as TCloudUpload, RenderModalProps } from "@vencord/discord-types";
+import { Channel, CloudUpload as TCloudUpload, RenderModalProps } from "@vencord/discord-types";
 import { CloudUploadPlatform } from "@vencord/discord-types/enums";
 import { findLazy } from "@webpack";
-import { Constants, FluxDispatcher, lodash, Menu, MessageActions, Modal, openModal, PendingReplyStore, PermissionsBits, PermissionStore, RestAPI, SelectedChannelStore, showToast, SnowflakeUtils, useEffect, useState } from "@webpack/common";
+import { Constants, FluxDispatcher, lodash, Menu, MessageActions, Modal, openModal, PendingReplyStore, PermissionsBits, PermissionStore, RestAPI, SelectedChannelStore, showToast, SnowflakeUtils, useEffect, useRef, useState } from "@webpack/common";
 import { ComponentType } from "react";
 
 import { VoiceRecorderDesktop } from "./DesktopRecorder";
@@ -57,8 +58,18 @@ export let VoiceMessage: ComponentType<VoiceMessageProps> = () => null;
 
 const VoiceRecorder = IS_DISCORD_DESKTOP ? VoiceRecorderDesktop : VoiceRecorderWeb;
 
+function canRecord(channel: Channel) {
+    return !channel.guild_id || (PermissionStore.can(PermissionsBits.SEND_VOICE_MESSAGES, channel) && PermissionStore.can(PermissionsBits.SEND_MESSAGES, channel));
+}
+
+function openRecorder(channelId: string) {
+    openModal(modalProps => <VoiceMessageModal modalProps={modalProps} channelId={channelId} />, {
+        onCloseCallback: () => FluxDispatcher.dispatch({ type: "VENCORD_STOP_RECORDING" })
+    });
+}
+
 const ctxMenuPatch: NavContextMenuPatchCallback = (children, props) => {
-    if (props.channel.guild_id && !(PermissionStore.can(PermissionsBits.SEND_VOICE_MESSAGES, props.channel) && PermissionStore.can(PermissionsBits.SEND_MESSAGES, props.channel))) return;
+    if (!props.channel || !canRecord(props.channel)) return;
 
     children.push(
         <Menu.MenuItem
@@ -69,21 +80,29 @@ const ctxMenuPatch: NavContextMenuPatchCallback = (children, props) => {
                 icon: Microphone
             }}
             label="Send Voice Message"
-            action={() =>
-                openModal(modalProps => <VoiceMessageModal modalProps={modalProps} />, {
-                    onCloseCallback: () => FluxDispatcher.dispatch({ type: "VENCORD_STOP_RECORDING" })
-                })
-            }
+            action={() => openRecorder(props.channel.id)}
         />
     );
 };
 
 export default definePlugin({
     name: "VoiceMessages",
-    description: "Allows you to send voice messages like on mobile. To do so, right click the upload button and click Send Voice Message",
+    description: "Record and send voice messages. Tap the microphone on Android or right-click the upload button and choose Send Voice Message.",
     tags: ["Voice"],
     authors: [Devs.Ven, Devs.Vap, Devs.Nickyux],
     settings,
+
+    chatBarButton: IS_ANDROID ? {
+        icon: Microphone,
+        render: ({ channel, isMainChat, disabled }) => {
+            if (!isMainChat || disabled || !canRecord(channel)) return null;
+            return (
+                <ChatBarButton tooltip="Record voice message" onClick={() => openRecorder(channel.id)}>
+                    <Microphone width={24} height={24} />
+                </ChatBarButton>
+            );
+        }
+    } : undefined,
 
     patches: [
         {
@@ -113,10 +132,8 @@ const EMPTY_META: AudioMetadata = {
     duration: 1,
 };
 
-function sendAudio(blob: Blob, meta: AudioMetadata) {
-    const channelId = SelectedChannelStore.getChannelId();
+async function sendAudio(channelId: string, blob: Blob, meta: AudioMetadata) {
     const reply = PendingReplyStore.getPendingReply(channelId);
-    if (reply) FluxDispatcher.dispatch({ type: "DELETE_PENDING_REPLY", channelId });
 
     const upload = new CloudUpload({
         file: new File([blob], "voice-message.ogg", { type: "audio/ogg; codecs=opus" }),
@@ -124,30 +141,33 @@ function sendAudio(blob: Blob, meta: AudioMetadata) {
         platform: CloudUploadPlatform.WEB,
     }, channelId);
 
-    upload.on("complete", () => {
-        RestAPI.post({
-            url: Constants.Endpoints.MESSAGES(channelId),
-            body: {
-                flags: 1 << 13,
-                channel_id: channelId,
-                content: "",
-                nonce: SnowflakeUtils.fromTimestamp(Date.now()),
-                sticker_ids: [],
-                type: 0,
-                attachments: [{
-                    id: "0",
-                    filename: upload.filename,
-                    uploaded_filename: upload.uploadedFilename,
-                    waveform: meta.waveform,
-                    duration_secs: meta.duration,
-                }],
-                message_reference: reply ? MessageActions.getSendMessageOptionsForReply(reply)?.messageReference : null,
-            }
-        });
+    await new Promise<void>((resolve, reject) => {
+        upload.on("complete", () => resolve());
+        upload.on("error", reject);
+        Promise.resolve(upload.upload()).catch(reject);
     });
-    upload.on("error", () => showToast({ text: "Failed to upload voice message", variant: "critical" }));
 
-    upload.upload();
+    await RestAPI.post({
+        url: Constants.Endpoints.MESSAGES(channelId),
+        body: {
+            flags: 1 << 13,
+            channel_id: channelId,
+            content: "",
+            nonce: SnowflakeUtils.fromTimestamp(Date.now()),
+            sticker_ids: [],
+            type: 0,
+            attachments: [{
+                id: "0",
+                filename: upload.filename,
+                uploaded_filename: upload.uploadedFilename,
+                waveform: meta.waveform,
+                duration_secs: meta.duration,
+            }],
+            message_reference: reply ? MessageActions.getSendMessageOptionsForReply(reply)?.messageReference : null,
+        }
+    });
+    if (reply && PendingReplyStore.getPendingReply(channelId) === reply)
+        FluxDispatcher.dispatch({ type: "DELETE_PENDING_REPLY", channelId });
 }
 
 function useObjectUrl() {
@@ -161,7 +181,9 @@ function useObjectUrl() {
     return [url, setWithFree] as const;
 }
 
-function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
+function VoiceMessageModal({ modalProps, channelId }: { modalProps: RenderModalProps; channelId: string; }) {
+    const sending = useRef(false);
+    const [busy, setBusy] = useState(false);
     const [isRecording, setRecording] = useState(false);
     const [blob, setBlob] = useState<Blob>();
     const [blobUrl, setBlobUrl] = useObjectUrl();
@@ -171,10 +193,10 @@ function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
             URL.revokeObjectURL(blobUrl);
     }, [blobUrl]);
 
-    const [meta, metaError] = useAwaiter(async () => {
+    const [meta, metaError, decoding] = useAwaiter(async () => {
         if (!blob) return EMPTY_META;
 
-        const audioContext = new AudioContext();
+        const audioContext = new OfflineAudioContext(1, 1, 24000);
         const audioBuffer = await audioContext.decodeAudioData(await blob.arrayBuffer());
         const channelData = audioBuffer.getChannelData(0);
 
@@ -194,7 +216,7 @@ function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
 
         // Normalize bins with easing
         const maxBin = Math.max(...bins);
-        const ratio = 1 + (0xFF / maxBin - 1) * Math.min(1, 100 * (maxBin / 0xFF) ** 3);
+        const ratio = !maxBin ? 0 : 1 + (0xFF / maxBin - 1) * Math.min(1, 100 * (maxBin / 0xFF) ** 3);
         for (let i = 0; i < bins.length; i++) bins[i] = Math.min(0xFF, ~~(bins[i] * ratio));
 
         return {
@@ -215,18 +237,33 @@ function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
         <Modal
             {...modalProps}
             title="Record Voice Message"
-            actions={[{
-                text: "Send",
-                variant: "primary",
-                onClick: () => {
-                    sendAudio(blob!, meta ?? EMPTY_META);
-                    modalProps.onClose();
-                    showToast({ text: "Now sending voice message... Please be patient", icon: ClockIcon, iconColor: "var(--text-default)" });
-                },
-                disabled: !blob
-            }]}
+            actions={[
+                { text: "Cancel", variant: "secondary", onClick: modalProps.onClose, disabled: busy },
+                {
+                    text: busy ? "Sending…" : "Send",
+                    variant: "primary",
+                    onClick: async () => {
+                        if (!blob || sending.current || isRecording || decoding || metaError) return;
+                        if (IS_ANDROID && SelectedChannelStore.getChannelId() !== channelId) {
+                            showToast({ text: "Return to the original channel before sending.", variant: "critical" });
+                            return;
+                        }
+                        sending.current = true;
+                        setBusy(true);
+                        try {
+                            await sendAudio(channelId, blob, meta);
+                            modalProps.onClose();
+                        } catch {
+                            sending.current = false;
+                            setBusy(false);
+                            showToast({ text: "Could not send voice message. Check the channel before retrying.", variant: "critical" });
+                        }
+                    },
+                    disabled: !blob || isRecording || busy || decoding || !!metaError || (IS_ANDROID && !!isUnsupportedFormat)
+                }
+            ]}
         >
-            <div className={cl("buttons")}>
+            <div className={cl("buttons")} inert={busy}>
                 <VoiceRecorder
                     setAudioBlob={blob => {
                         setBlob(blob);
@@ -236,6 +273,7 @@ function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
                 />
 
                 <Button
+                    disabled={isRecording || busy}
                     onClick={async () => {
                         const file = await chooseFile("audio/*");
                         if (file) {
@@ -249,15 +287,13 @@ function VoiceMessageModal({ modalProps }: { modalProps: RenderModalProps; }) {
             </div>
 
             <Heading className={Margins.bottom8}>Preview</Heading>
-            {metaError
-                ? <Paragraph className={cl("error")}>Failed to parse selected audio file: {metaError.message}</Paragraph>
-                : (
-                    <VoicePreview
-                        src={blobUrl}
-                        waveform={meta.waveform}
-                        recording={isRecording}
-                    />
-                )}
+            {metaError && !isRecording ? (
+                <Paragraph className={cl("error")}>Failed to parse selected audio file: {metaError.message}</Paragraph>
+            ) : IS_ANDROID && blobUrl && !isRecording ? (
+                <audio key={blobUrl} controls src={blobUrl} style={{ width: "100%" }} />
+            ) : (
+                <VoicePreview src={blobUrl} waveform={meta.waveform} recording={isRecording} />
+            )}
 
             {isUnsupportedFormat && (
                 <Card variant="warning" className={Margins.top16} defaultPadding>

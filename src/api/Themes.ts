@@ -26,6 +26,7 @@ import { userStyleRootNode, vencordRootNode } from "./Styles";
 
 let style: HTMLStyleElement;
 let themesStyle: HTMLStyleElement;
+let androidThemes: HTMLElement;
 
 const themeChangeListeners = new Set<() => void>();
 
@@ -71,7 +72,20 @@ async function initThemes() {
         })
         .filter(link => link !== null);
 
-    if (IS_WEB) {
+    if (IS_ANDROID) {
+        // Discord permits inline styles but can block blob: imports in WebView.
+        // A sheet per theme keeps @import rules valid and QuickCSS last.
+        if (!androidThemes) {
+            androidThemes = document.createElement("vencord-local-themes");
+            themesStyle.after(androidThemes);
+        }
+        const sheets = await Promise.all(enabledThemes.map(async theme => {
+            const sheet = document.createElement("style");
+            sheet.textContent = await VencordNative.themes.getThemeData(theme) ?? "";
+            return sheet;
+        }));
+        androidThemes.replaceChildren(...sheets);
+    } else if (IS_WEB) {
         previousThemeBlobObjectURLs.forEach(url => URL.revokeObjectURL(url));
 
         const objectUrls = await Promise.all(enabledThemes.map(async theme => {
