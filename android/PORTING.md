@@ -1,6 +1,6 @@
 # Vencord Android
 
-This branch packages Vencord 1.15.22 (Android build 3) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
+This branch packages Vencord 1.15.22 (Android build 5) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
 
 ## Try it on an HONOR MagicPad 3
 
@@ -10,7 +10,7 @@ The single APK runs on ARM64. It contains DEX bytecode and web assets with no CP
 2. Open **Vencord Android** in landscape. **Vencord loaded** means the renderer and Settings plugin started. **Vencord · Webpack connected** means the Webpack hook also detected the client when the page finished loading. Use **Reload** after a connection error or a change that requires restart.
 3. Sign in only through Discord's own page. Client modifications can violate Discord's terms and carry account risk. Never send credentials, session data or tokens in a bug report.
 4. After Discord connects, tap **Plugins** in the Android toolbar, or open **User Settings → Vencord**. Enable **CharacterCounter**, type a draft and reload to check persistence. Try **QuickCSS** with `:root { --font-primary: monospace; }`, save and then clear it. The original **Themes** and **Backup & Restore** tabs support file selection. The Android export dialog offers the JSON for copying.
-5. Check [plugin compatibility](PLUGINS.md) for all 29 exclusions and limits of the 159 bundled definitions, which include core and API plugins. Registration alone does not guarantee that each plugin works on the current Discord build.
+5. Check [plugin compatibility](PLUGINS.md) for all 28 exclusions and limits of the 160 bundled definitions, which include core and API plugins. Registration alone does not guarantee that each plugin works on the current Discord build.
 
 Use the signed APK from [GitHub Releases](https://github.com/foreverh561-a11y/Vencord-android/releases) to update an existing installation. The CI test artifact uses a temporary key. Android rejects updates signed by another key. Keep your installed copy and its data if Android reports a conflict. The [release guide](RELEASING.md) lists the original signing fingerprint.
 
@@ -38,9 +38,9 @@ When using the source ZIP without Git metadata, set `VENCORD_HASH=source` and `V
 ## Runtime and remaining integration work
 
 - AndroidX WebKit installs the renderer before page scripts. Only the top frame on the exact HTTPS Discord origin can invoke the native bridge. The settings snapshot is refreshed for subsequent documents. QuickCSS and Vencord settings each have a 1 MiB UTF-8 limit in private preferences. Themes and plugin DataStore entries use WebView IndexedDB.
-- Discord manages its own WebView session. The app has no custom sign-in form, token reader, cookie export, request logger, shell bridge or arbitrary file API. The bridge supports two preference keys and user-confirmed HTTPS destinations. Cloud sync and the desktop updater are disabled. Android manages its own updates independently of the Discord page.
+- Discord manages its own WebView session. The app has no custom sign-in form, token reader, cookie export, request logger, shell bridge or arbitrary file API. The bridge supports two preference keys, confirmed HTTPS destinations, clipboard writes, picker exports and optional notifications. Cloud sync and the desktop updater are disabled. Android manages its own updates independently of the Discord page.
 - File selection uses the system document picker. Camera and microphone requests need a trusted Discord origin, confirmation and Android runtime permissions. Android WebView media codecs, Bluetooth routing, background calls, file uploads, clipboard behavior, sign-in challenges and touch interaction still need verification on the MagicPad.
-- There is no background push service, screen sharing, native download manager, or desktop IPC. External themes and some plugin services can be limited by Discord's content security policy. Webpack and UI changes on Discord's servers may break individual patches.
+- There is no background push service, screen sharing, general download manager or desktop IPC. External themes and some plugin services can be limited by Discord's content security policy. Webpack and UI changes on Discord's servers may break individual patches.
 
 ## Android build 3
 
@@ -54,8 +54,8 @@ When using the source ZIP without Git metadata, set `VENCORD_HASH=source` and `V
 - Resize the window with a draft open. In narrow windows, use the menu button to show the channel sidebar. A stationary press on supported Vencord controls requests hover information. Mouse, keyboard and ordinary tap actions remain available.
 - A bundled subset of Noto Sans Math covers 1,034 mathematical letters and symbols including ℬ and 𝓑. The subset is distributed under the [SIL Open Font License](fonts/OFL.txt). Other glyphs continue to depend on Discord and system fonts.
 
-## Android build 4
+## Android build 5
 
-The APK sets Android OS, device and browser labels only in the properties of Discord’s existing Gateway Identify. The normal connection uses a Vencord Webpack patch. The early path runs before Webpack and temporarily adjusts serialization during Discord’s synchronous FastConnect identify handler. Both depend on the current Discord client implementation. Neither opens a socket, sends a separate presence update, edits PlatformIndicators or forces a new login. Resume reuses the existing session.
+The [plugin audit](AUDIT.md) lists each stock module. The toolbar logo opens native settings independently of Discord. Background alerts are opt-in, limited to simple Vencord notifications while the WebView is alive. There is no clipboard read bridge. Saving requires a user-selected Android document. No general filesystem access is granted.
 
-Discord decides which client statuses it publishes. A resumed session can retain its earlier classification. Simultaneous sessions, visibility settings and the observing client can affect the displayed icon. Check from another account in a shared server while the Android account is visibly online. The local indicator alone cannot verify remote presence. The automated tests cover outgoing metadata using offline fixtures and do not authenticate any account.
+Build 4 changed browser identification before login, on both early and normal connections. It also intercepted performance marks and briefly replaced JSON serialization. The reported login failure coincided with these changes. The specific server rejection or client failure was not established. Build 5 removes both hooks and uses stock browser behavior even if the previous connection failed. Discord controls client status. There is no verified WebView mobile presence option, so the experiment is off with no unsafe enable switch.

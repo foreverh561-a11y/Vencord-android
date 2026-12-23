@@ -30,4 +30,5 @@
     <string name="latest">Latest</string>
     <string name="whats_new">What’s new</string>
     <string name="apk_size">Download size</string>
+    <string name="services">Android settings</string>
 </resources>

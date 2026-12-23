@@ -11,7 +11,8 @@ import org.json.JSONObject
 internal class AndroidBridge(
     private val view: WebView,
     private val host: AndroidHost,
-    private val confirmLink: (String, (Boolean) -> Unit) -> Unit
+    private val confirmLink: (String, (Boolean) -> Unit) -> Unit,
+    private val services: dev.vencord.android.PluginServices
 ) {
     private val origins = setOf(RuntimePolicy.ORIGIN)
     private var snapshot: ScriptHandler? = null
@@ -45,6 +46,8 @@ internal class AndroidBridge(
                         if (key == RuntimePolicy.SETTINGS) refreshSettings()
                         respond(true)
                     }
+                    "copy", "save", "notice" -> services.handle(request.getString("action"), key,
+                        request.get("value") as String) { respond(it) }
                     "open" -> confirmLink(request.get("value") as String) { respond(it) }
                     else -> respond(false)
                 }

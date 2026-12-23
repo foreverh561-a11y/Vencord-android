@@ -29,7 +29,6 @@ const pluginReasons = new Map([
     ["StreamerModeOnStream", "Screen sharing is unavailable."],
     ["Translate", "Provider keys and session settings are excluded from this APK."],
     ["VcNarrator", "WebView does not provide the required speech synthesis API."],
-    ["VoiceDownload", "WebView downloads are unavailable."],
     ["WebContextMenus", "Requires clipboard and download actions unavailable in WebView."],
     ["WebRichPresence (arRPC)", "Requires a local arRPC server."],
     ["WebScreenShareFixes", "Screen sharing is unavailable."],

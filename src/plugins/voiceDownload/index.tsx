@@ -29,7 +29,13 @@ export default definePlugin({
             <a
                 className="vc-voice-download"
                 href={src}
-                onClick={e => e.stopPropagation()}
+                onClick={e => {
+                    e.stopPropagation();
+                    if (!IS_ANDROID) return;
+                    e.preventDefault();
+                    const { downloadVoice } = require("../../../android/runtime/bridge") as typeof import("../../../android/runtime/bridge");
+                    downloadVoice(src).catch(() => alert("Voice download cancelled or unavailable. The limit is 4 MiB."));
+                }}
                 aria-label="Download voice message"
                 {...IS_DISCORD_DESKTOP
                     ? { target: "_blank" } // open externally

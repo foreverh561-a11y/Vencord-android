@@ -20,6 +20,9 @@ internal object RuntimePolicy {
         uri.host
     }.getOrNull()
 
+    fun validExport(name: String, length: Int) = length in 0..5592408 && name.length in 1..128 &&
+        !name.startsWith('.') && name.none { it == '/' || it == '\\' || it.isISOControl() }
+
     fun checkPreference(key: String, value: String? = null) {
         require(key == SETTINGS || key == CSS) { "Unsupported preference" }
         if (value != null) {

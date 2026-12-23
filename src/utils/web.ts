@@ -21,6 +21,10 @@
  * @param file The file to save
  */
 export function saveFile(file: File) {
+    if (IS_ANDROID) {
+        const { exportFile } = require("../../android/runtime/bridge") as typeof import("../../android/runtime/bridge");
+        return exportFile(file).catch(() => alert("Export cancelled or failed. The limit is 4 MiB."));
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(file);
     a.download = file.name;

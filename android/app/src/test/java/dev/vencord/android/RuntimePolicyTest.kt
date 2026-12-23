@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RuntimePolicyTest {
+    @Test fun exportNamesAndSizesAreBounded() {
+        assertTrue(RuntimePolicy.validExport("voice-message.ogg", 1024))
+        for (bad in listOf("", "../file", "a/b", "a\\b", ".hidden", "file\nname"))
+            assertFalse(RuntimePolicy.validExport(bad, 8))
+        assertFalse(RuntimePolicy.validExport("a", 5592409))
+    }
+
     @Test fun pickerPreservesAttachmentFilters() {
         val types = PickerPolicy.mimeTypes(arrayOf(" image/*,video/*", "IMAGE/*"))
         assertEquals(listOf("image/*", "video/*"), types)

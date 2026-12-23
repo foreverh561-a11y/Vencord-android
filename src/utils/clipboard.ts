@@ -5,5 +5,9 @@
  */
 
 export function copyToClipboard(text: string): Promise<void> {
+    if (IS_ANDROID) {
+        const { copyText } = require("../../android/runtime/bridge") as typeof import("../../android/runtime/bridge");
+        return navigator.clipboard?.writeText?.(text).catch(() => copyText(text)) ?? copyText(text);
+    }
     return IS_DISCORD_DESKTOP ? DiscordNative.clipboard.copy(text) : navigator.clipboard.writeText(text);
 }

@@ -50,6 +50,12 @@ document.addEventListener("DOMContentLoaded", () => {
         :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"], [class*="userTag_"], [class*="title_"], [data-slate-editor]) {
             font-family: DisplayMath, var(--font-primary, sans-serif);
         }
+        html.vc-android-compact :is([role="menu"], [role="dialog"]) {
+            max-width: calc(100dvw - 12px);
+            max-height: calc(100dvh - 12px);
+            overflow: auto;
+            overscroll-behavior: contain;
+        }
         .vc-chatbar-button [role="button"] { touch-action: manipulation; }
         .vc-android-held [class*="buttons_"] { opacity: 1; visibility: visible; }
         .vc-android-send {
@@ -309,26 +315,44 @@ function clearHold() {
 document.addEventListener("pointerdown", e => {
     clearHold();
     if (e.pointerType !== "touch" || !e.isPrimary || !(e.target instanceof Element)) return;
-    const target = e.target.closest('.vc-chatbar-button [role="button"], [class*="vc-"][aria-label], [class*="vc-"] [aria-label], [id^="chat-messages-"] [class*="message_"]');
-    if (!target || e.target.closest('a, input, textarea, [contenteditable="true"]')) return;
+    const target = e.target.closest('[data-vc-sidebar] [role="treeitem"], [data-vc-sidebar] a[href^="/channels/"], .vc-chatbar-button [role="button"], [class*="vc-"][aria-label], body [class*="vc-"] [aria-label], [id^="chat-messages-"] [class*="message_"]');
+    if (!target || e.target.closest('input, textarea, [contenteditable="true"]') || (e.target.closest("a") && !target.closest("[data-vc-sidebar]"))) return;
     origin = e;
     timer = setTimeout(() => {
         held = target;
         target.classList.add("vc-android-held");
         target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
+        if (target.closest('[data-vc-sidebar], [id^="chat-messages-"]')) {
+            target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: e.clientX, clientY: e.clientY }));
+        }
         timer = setTimeout(clearHold, 3000);
     }, 450);
+}, true);
+document.addEventListener("contextmenu", e => {
+    if (!e.isTrusted || !origin || !held?.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
 }, true);
 document.addEventListener("pointermove", e => {
     if (origin && e.pointerId === origin.pointerId && Math.hypot(e.clientX - origin.clientX, e.clientY - origin.clientY) > 10) clearHold();
 }, { capture: true, passive: true });
-document.addEventListener("pointerup", () => {
+// A short tap on a passive plugin badge reveals its existing hover tooltip.
+// Leave buttons, links and keyboard activation to their original handlers.
+document.addEventListener("pointerup", e => {
+    const badge = origin?.target.closest('[class*="vc-"][aria-label], body [class*="vc-"] [aria-label]');
+    if (!held && badge && e.pointerId === origin.pointerId &&
+        !badge.closest('button, a, [role="button"], [role="menuitem"], [tabindex]')) {
+        clearTimeout(timer);
+        held = badge;
+        badge.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
+        timer = setTimeout(clearHold, 3000);
+    }
     origin = null;
     if (!held) clearTimeout(timer);
 }, true);
 document.addEventListener("pointercancel", clearHold, true);
 document.addEventListener("click", e => {
-    if (held && e.detail && held.contains(e.target)) {
+    if (held?.classList.contains("vc-android-held") && e.detail && held.contains(e.target)) {
         e.preventDefault();
         e.stopPropagation();
     }

@@ -7,9 +7,11 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:paddingStart="14dp" android:paddingEnd="8dp"
         android:orientation="horizontal" android:gravity="center_vertical">
-        <ImageView
-            android:layout_width="26dp" android:layout_height="26dp"
-            android:src="@drawable/vencord" android:importantForAccessibility="no" />
+        <ImageButton
+            android:id="@+id/services"
+            android:layout_width="44dp" android:layout_height="48dp" android:padding="9dp"
+            android:scaleType="fitCenter" android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/vencord" android:contentDescription="@string/services" android:tooltipText="@string/services" />
         <TextView
             android:id="@+id/status" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_marginStart="10dp" android:layout_weight="1"

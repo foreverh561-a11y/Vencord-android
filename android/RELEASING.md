@@ -41,8 +41,8 @@ gh secret set ANDROID_KEY_PASSWORD -R "$repo"
 
 For version code 3 the assets are `Vencord-Android-3.apk`, `Vencord-Android-3.apk.sha256` and `Vencord-Android-3-source.zip`. The checksum is standard `sha256sum` format and the archive comes from the exact release commit. A failed upload or verification leaves the draft unpublished. Inspect and remove any incomplete draft before retrying. Preserve the installed app if Android rejects an update.
 
-### Local signing transition for build 4
+### Local signing transition for build 5
 
-When the four secrets are absent, version 4 alone can use an already signed APK stored as a public Git blob in this repository. The commit carries the blob ID and expected SHA-256 digest in the `Android-Signed-Blob` and `Android-Signed-SHA256` trailers. The signing job validates both values, verifies the original signing certificate and compares the bundled renderer byte for byte with its own tested build. A trailer on a build 4 retry also triggers the release path. Later releases require the signing secrets.
+When the four secrets are absent, version 5 alone can use an already signed APK stored as a public Git blob in this repository. The commit carries the blob ID and expected SHA-256 digest in the `Android-Signed-Blob` and `Android-Signed-SHA256` trailers. The signing job validates both values, verifies the original signing certificate and compares the bundled renderer byte for byte with its own tested build. A trailer on a build 5 retry also triggers the release path. Later releases require the signing secrets.
 
-To avoid depending on the hash of a commit containing the APK digest, build 4 uses the first twelve hex digits of the Git tree ID for `VENCORD_HASH` and the parent commit timestamp in milliseconds for the renderer's `SOURCE_DATE_EPOCH`. The renderer uses `VENCORD_REMOTE=foreverh561-a11y/Vencord-android`. No signing material is stored in the commit or in the public blob.
+To avoid depending on the hash of a commit containing the APK digest, build 5 uses the first twelve hex digits of the Git tree ID for `VENCORD_HASH` and the parent commit timestamp in milliseconds for the renderer's `SOURCE_DATE_EPOCH`. The renderer uses `VENCORD_REMOTE=foreverh561-a11y/Vencord-android`. No signing material is stored in the commit or in the public blob.

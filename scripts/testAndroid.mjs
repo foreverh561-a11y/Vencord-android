@@ -41,12 +41,16 @@ const fixture = `<!doctype html><script>
 </script><iframe src="/frame"></iframe>`;
 
 function installHost(preferences) {
+    window.originalMark = performance.mark;
+    window.originalStringify = JSON.stringify;
     window.preferences = preferences;
     window.opened = [];
+    window.serviceCalls = [];
     window.VencordAndroid = {
         postMessage(data) {
             const { id, action, key, value } = JSON.parse(data);
-            if (action === "open") window.opened.push(value);
+            if (["save", "copy", "notice"].includes(action)) window.serviceCalls.push({ action, key, value });
+            else if (action === "open") window.opened.push(value);
             else if (action === "write") preferences[key] = value;
             else if (action !== "read") throw new Error("Unexpected Android bridge action");
             const reply = { id, ok: true, value: action === "read" ? preferences[key] ?? null : null };
@@ -90,7 +94,8 @@ try {
     const firstLoad = await load();
     const identity = await page.evaluate(() => {
         const normal = window.gateway.handleIdentify().properties;
-        const before = JSON.stringify;
+        const before = window.originalStringify;
+        if (window.originalMark !== performance.mark) throw Error("Unexpected startup instrumentation");
         const agent = navigator.userAgent;
         performance.mark("FastConnect-identify-handler-running");
         const resume = JSON.stringify({ op: 6, d: { seq: 9 } });
@@ -100,14 +105,14 @@ try {
         return { normal, fast, resume, restored: before === JSON.stringify, sameAgent: agent === navigator.userAgent };
     });
     for (const props of [identity.normal, identity.fast]) {
-        assert.equal(props.os, "Android");
-        assert.equal(props.browser, "Discord Android");
-        assert.equal(props.device, "Android");
+        assert.equal(props.os, "Linux");
+        assert.equal(props.browser, "Chrome");
+        assert.ok(!props.device);
         assert.equal(props.build, 123);
     }
     assert.equal(identity.resume, JSON.stringify({ op: 6, d: { seq: 9 } }));
     assert.ok(identity.restored && identity.sameAgent);
-    console.log("Both Android Identify paths passed with unchanged resume and user agent.");
+    console.log("Browser identification, resume and user agent preserved.");
     const startup = await page.evaluate(() => ({
         required: Vencord.Plugins.plugins.Settings.required,
         excluded: "OpenInApp" in Vencord.Plugins.plugins,
@@ -302,6 +307,30 @@ try {
     assert.equal(await page.$(".vc-android-held"), null);
     console.log("Voice capture, Opus preview decoding, font, touch, resizing and send checks passed.");
 
+    await page.evaluate(() => {
+        document.body.insertAdjacentHTML("beforeend", '<div id="chat-messages-test"><div class="message_fixture">Hold</div></div>');
+        const target = document.querySelector(".message_fixture");
+        target.oncontextmenu = event => { window.testMenu = event.button; };
+        target.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", isPrimary: true, bubbles: true }));
+    });
+    await page.waitForFunction(() => window.testMenu === 2, { timeout: 2000 });
+    await press("pointercancel");
+
+    assert.equal(await page.evaluate(() => {
+        const badge = document.createElement("span");
+        badge.className = "vc-test-badge";
+        badge.setAttribute("aria-label", "Badge");
+        document.body.append(badge);
+        let visible = false;
+        badge.onmouseover = () => visible = true;
+        badge.onmouseout = () => visible = false;
+        for (const type of ["pointerdown", "pointerup"])
+            badge.dispatchEvent(new PointerEvent(type, { pointerType: "touch", isPrimary: true, bubbles: true }));
+        const opened = visible;
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        return opened && !visible;
+    }), true);
+
     const css = ":root { --android-test: saved; }";
     const preferences = await page.evaluate(async css => {
         Vencord.Settings.plugins.AlwaysExpandRoles.enabled = true;
@@ -335,6 +364,23 @@ try {
     await page.goto("https://example.org/app");
     assert.ok(await page.evaluate(skipped));
     assert.deepEqual(errors, []);
+    const services = await build({
+        entryPoints: ["android/runtime/bridge.ts"], bundle: true, format: "iife", globalName: "ServiceTest",
+        define: { __vcInitialSettings: "null", __vcRendererCss: '""' }, write: false
+    });
+    const servicePage = await browser.newPage();
+    await servicePage.evaluate(installHost, {});
+    await servicePage.addScriptTag({ content: services.outputFiles[0].text });
+    const calls = await servicePage.evaluate(async () => {
+        await ServiceTest.copyText("hello");
+        await ServiceTest.notifyPlugin("Vencord", "Test");
+        await ServiceTest.exportFile(new File(["x".repeat(25000)], "test.txt"));
+        return window.serviceCalls;
+    });
+    assert.deepEqual(calls.map(c => c.action), ["copy", "notice", "save"]);
+    assert.equal(Buffer.from(calls[2].value, "base64").toString(), "x".repeat(25000));
+    await assert.rejects(servicePage.evaluate(() => ServiceTest.downloadVoice("https://example.org/attachments/1")));
+    await servicePage.close();
     console.log(`Android offline browser checks passed (${startup.plugins} plugins registered).`);
 } finally {
     await browser.close();

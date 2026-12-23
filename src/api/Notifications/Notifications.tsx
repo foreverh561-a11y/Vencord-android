@@ -95,7 +95,11 @@ export async function requestPermission() {
 export async function showNotification(data: NotificationData) {
     persistNotification(data);
 
-    if (shouldBeNative() && await requestPermission()) {
+    if (IS_ANDROID && document.hidden && !data.onClick && !data.onClose) {
+        const { notifyPlugin } = require("../../../android/runtime/bridge") as typeof import("../../../android/runtime/bridge");
+        if (await notifyPlugin(data.title, data.body)) return;
+    }
+    if (!IS_ANDROID && shouldBeNative() && await requestPermission()) {
         const { title, body, icon, image, onClick = null, onClose = null } = data;
         const n = new Notification(title, {
             body,

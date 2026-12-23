@@ -9,8 +9,8 @@ Open **User Settings → Vencord → Plugins**. Search for an excluded name to s
 - **VoiceMessages** uses the web recorder. It needs permission to access the microphone and a WebView with Opus recording support.
 - **WebKeybinds**, **NoF1**, and other mouse or keyboard shortcuts may need an external keyboard or pointing device. Android may consume some shortcuts.
 - **ShowConnections** uses ordinary profile links. Only HTTPS destinations can open externally.
-- Clipboard operations depend on WebView and a user gesture. File uploads use Android's system picker. Browser file exports such as **EditUsers** image export may be unavailable.
-- Notifications appear inside Vencord while the app is open. The app does not supply background push notifications. Discord's content security policy can also block plugins that fetch remote resources.
+- Clipboard operations depend on WebView and a user gesture. File uploads use Android's system picker. Native export uses the Android save picker with a 4 MiB limit.
+- Notifications normally appear inside Vencord. Tap the app logo to opt into native alerts while backgrounded. The app does not supply background push notifications. Discord's content security policy can also block plugins that fetch remote resources.
 - Plugin settings use Vencord's settings store. Plugins using Vencord's DataStore keep additional data in WebView storage.
 
 ## Excluded plugins
@@ -41,7 +41,6 @@ The following list is checked against plugin discovery by `node --test scripts/b
 | Translate | Provider keys and session settings are excluded from this APK. |
 | VcNarrator | WebView does not provide the required speech synthesis API. |
 | VesktopPatches | Requires Vesktop. |
-| VoiceDownload | WebView downloads are unavailable. |
 | WebContextMenus | Requires clipboard and download actions unavailable in WebView. |
 | WebPWA | Requires a full browser or an extension. |
 | WebRichPresence (arRPC) | Requires a local arRPC server. |

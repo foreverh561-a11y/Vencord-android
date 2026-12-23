@@ -21,7 +21,7 @@ port.onmessage = ({ data }) => {
     pending.get(id)?.(ok === true, value ?? null);
 };
 
-function request(action: "read" | "write" | "open", key: string, value?: string) {
+function request(action: "read" | "write" | "open" | "save" | "notice" | "copy", key: string, value?: string) {
     return new Promise<string | null>((resolve, reject) => {
         const id = ++sequence;
         const timer = setTimeout(() => {
@@ -53,3 +53,29 @@ export const host: AndroidHost = {
         await request("open", "", url);
     }
 };
+
+export function copyText(text: string) {
+    return request("copy", "", text).then(() => {});
+}
+
+export function notifyPlugin(title: string, body: string) {
+    return request("notice", title, body).then(() => true, () => false);
+}
+
+export async function exportFile(file: File) {
+    if (file.size > 4194304) throw new Error("Android plugin exports are limited to 4 MiB");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const parts: string[] = [];
+    for (let offset = 0; offset < bytes.length; offset += 24576)
+        parts.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + 24576))));
+    await request("save", file.name, parts.join(""));
+}
+
+export async function downloadVoice(src: string) {
+    const url = new URL(src);
+    if (url.protocol !== "https:" || !["cdn.discordapp.com", "media.discordapp.net"].includes(url.host)
+        || !url.pathname.startsWith("/attachments/")) throw new Error("Unexpected attachment URL");
+    const response = await fetch(url, { credentials: "omit", redirect: "error" });
+    if (!response.ok || Number(response.headers.get("Content-Length")) > 4194304) throw new Error("Download failed");
+    await exportFile(new File([await response.blob()], "voice-message.ogg"));
+}

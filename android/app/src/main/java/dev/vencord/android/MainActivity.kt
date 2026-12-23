@@ -20,6 +20,7 @@ import dev.vencord.android.update.UpdateDialog
 
 class MainActivity : Activity() {
     private val host by lazy { AndroidHost(this) }
+    private val services by lazy { PluginServices(this) }
     private val chrome = DiscordChromeClient(this)
     private var browser: WebView? = null
     private lateinit var updates: UpdateDialog
@@ -33,6 +34,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.main)
         status = findViewById(R.id.status)
         updates = UpdateDialog(this)
+        findViewById<View>(R.id.services).setOnClickListener { services.settings() }
         val view = runCatching { WebView(this) }.getOrNull() ?: return requireWebView()
         browser = view
         WebView.setWebContentsDebuggingEnabled(false)
@@ -62,7 +64,7 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.webViewClient = Navigation()
         view.webChromeClient = chrome
-        if (!AndroidBridge(view, host, ::confirmLink).install()) return requireWebView()
+        if (!AndroidBridge(view, host, ::confirmLink, services).install()) return requireWebView()
 
         findViewById<FrameLayout>(R.id.content).addView(view)
         findViewById<View>(R.id.reload).setOnClickListener {
@@ -129,6 +131,7 @@ class MainActivity : Activity() {
             failed = false
             status.setText(R.string.loading)
             linkDialog?.cancel()
+            services.cancel()
             chrome.cancelPending()
         }
 
@@ -163,11 +166,13 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        services.permission(code, results)
         chrome.permissionsResult(code, results)
     }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        services.result(code, result, data)
         updates.activityResult(code)
         chrome.activityResult(code, result, data)
     }
@@ -214,6 +219,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        services.cancel()
         updates.destroy()
         disposeBrowser()
         super.onDestroy()
