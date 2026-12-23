@@ -24,6 +24,14 @@ const fixture = `<!doctype html><script>
     }
     require.c = {};
     require.m = {
+        3(module) { module.exports = window.testReact; },
+        4(module) {
+            module.exports = function ComboBox(props) {
+                const { showChevronButton: a, selectOnBlur: b, maxOptionsVisible: c, onQueryChange: d } = props;
+                window.combo = props;
+                return null;
+            };
+        },
         2(module) {
             const b = { default: { getSuperProperties: () => ({ os: "Linux", browser: "Chrome", device: "", build: 123 }) } };
             const t = "active", Y = {};
@@ -356,6 +364,48 @@ try {
     await assert.rejects(open("http://example.org"), /Only HTTPS/);
     await open("https://example.org");
     assert.deepEqual(await page.evaluate(() => window.opened), ["https://example.org/"]);
+
+    // The plugin tag filter must work even when the legacy SearchableSelect export never loads.
+    const react = await build({
+        stdin: {
+            contents: `
+                import * as React from "react";
+                import { createRoot } from "react-dom/client";
+                window.testReact = React;
+                window.require(3);
+                const root = createRoot(document.body.appendChild(document.createElement("div")));
+                window.renderSelect = multi => root.render(React.createElement(Vencord.Webpack.Common.SearchableSelect, {
+                    multi, options: [{ label: "Chat", value: "Chat" }, { label: "Voice", value: "Voice" }],
+                    placeholder: "Filter by Tags", value: multi ? [] : "Voice",
+                    onChange: value => window.selection = value, closeOnSelect: !multi, maxVisibleItems: 5
+                }));
+                window.renderSelect(true);
+            `, resolveDir: process.cwd()
+        },
+        bundle: true, write: false, format: "iife"
+    });
+    await page.addScriptTag({ content: react.outputFiles[0].text });
+    const fallback = 'select[aria-label="Filter by Tags"]';
+    await page.waitForSelector(fallback, { timeout: 3000 });
+    await page.select(fallback, "0", "1");
+    assert.deepEqual(await page.evaluate(() => window.selection), ["Chat", "Voice"]);
+    await page.evaluate(() => {
+        window.require(4);
+        window.renderSelect(true);
+    });
+    await page.waitForFunction(() => window.combo?.selectionMode === "multiple", { timeout: 3000 });
+    assert.deepEqual(await page.evaluate(() => {
+        const { options, closeOnSelect, onSelectionChange } = window.combo;
+        onSelectionChange([options[0].value]);
+        return [options[0].id, closeOnSelect, window.selection];
+    }), ["Chat", false, ["Chat"]]);
+    await page.evaluate(() => window.renderSelect(false));
+    await page.waitForFunction(() => window.combo?.selectionMode === "single", { timeout: 3000 });
+    assert.deepEqual(await page.evaluate(() => {
+        const { value, closeOnSelect, maxOptionsVisible, onSelectionChange } = window.combo;
+        onSelectionChange("Chat");
+        return [value, closeOnSelect, maxOptionsVisible, window.selection];
+    }), ["Voice", true, 5, "Chat"]);
 
     const skipped = () => "VencordAndroid" in window && !("Vencord" in window) && !("VencordNative" in window);
     const frame = page.frames().find(f => f.url() === "https://discord.com/frame");

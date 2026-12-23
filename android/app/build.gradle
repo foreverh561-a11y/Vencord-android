@@ -4,7 +4,7 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '2.1.20'
 }
 
-def apkCode = providers.gradleProperty('androidVersionCode').getOrElse('5').toInteger()
+def apkCode = providers.gradleProperty('androidVersionCode').getOrElse('6').toInteger()
 
 android {
     namespace 'dev.vencord.android'

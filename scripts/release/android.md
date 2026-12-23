@@ -1,10 +1,11 @@
-### Vencord Android 5
+### Vencord Android 6 · Plugin settings fix
 
-- Restore the original Discord browser identification on every login, connection and reconnect. Build 4’s experimental Gateway changes have been removed. Mobile presence remains unavailable.
-- Add a native clipboard fallback with confirmation, Android’s save picker for compatible plugin exports up to 4 MiB, and optional background plugin notifications. Tap the Vencord logo for Android settings.
-- Include VoiceDownload for supported Discord CDN clips. Android file providers and CDN access vary.
-- Long-press message rows and server or channel entries for context menus. Keep the compact drawer, desktop interface, voice recorder and latency tooltip.
+- Fix the missing SearchableSelect error when opening the Plugins tab. Android uses Discord’s searchable combo box for tag filters and single-choice pickers. A standard selection control keeps choices available if Discord changes its components again.
+- Keep the desktop interface, existing settings and browser sign-in behavior. Discord will continue to show web presence. This release leaves the experimental Android identification disabled after the build 4 login issue.
+- Install over the existing app to keep local data. If you installed the signed build 6 test APK, you already have this exact version.
 
-The source archive includes android/AUDIT.md with all 188 plugin assessments. Five have partial coverage, 155 remain untested and 28 are unsupported. No full device certifications. Release checks cover browser identification fixtures, navigation, plugin behavior, settings and in-place upgrades. Live authenticated sessions, remote presence and physical MagicPad behavior require separate verification.
+### Validation and limits
 
-Install over your current version to preserve storage. Do not uninstall or clear app data.
+The build 5 error reproduced with cached public Discord assets. The updated tab rendered 152 cards. Touch and keyboard selection, clearing both tags and filtering after resizing to 600 × 480 passed in Chromium. Automated tests cover the missing-component fallback, settings persistence, browser identification, navigation, voice recording fixtures, latency tooltips and in-place upgrade behavior.
+
+A live Discord login, remote platform status and physical MagicPad behavior still need device testing. The source archive includes the plugin assessment in android/AUDIT.md and reproduction details in android/PORTING.md.

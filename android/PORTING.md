@@ -1,6 +1,6 @@
 # Vencord Android
 
-This branch packages Vencord 1.15.22 (Android build 5) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
+This branch packages Vencord 1.15.22 (Android build 6) and the original plugin manager in a standalone Android app. It opens Discord Web at `https://discord.com/app` in the system WebView. Discord's native Android app uses React Native and Metro. This build leaves that app untouched and does not port Webpack patches to Metro.
 
 ## Try it on an HONOR MagicPad 3
 
@@ -59,3 +59,13 @@ When using the source ZIP without Git metadata, set `VENCORD_HASH=source` and `V
 The [plugin audit](AUDIT.md) lists each stock module. The toolbar logo opens native settings independently of Discord. Background alerts are opt-in, limited to simple Vencord notifications while the WebView is alive. There is no clipboard read bridge. Saving requires a user-selected Android document. No general filesystem access is granted.
 
 Build 4 changed browser identification before login, on both early and normal connections. It also intercepted performance marks and briefly replaced JSON serialization. The reported login failure coincided with these changes. The specific server rejection or client failure was not established. Build 5 removes both hooks and uses stock browser behavior even if the previous connection failed. Discord controls client status. There is no verified WebView mobile presence option, so the experiment is off with no unsafe enable switch.
+
+## Plugin settings and presence investigation after build 5
+
+The signed build 5 renderer reproduced the missing SearchableSelect error in the Plugins tab against Discord Web bundle `web.620ac19e7fa507e5.js`. None of the loaded module factories contained the legacy wrapper signature. In Android's development-mode renderer, the unresolved component throws when the tag filter renders. The filter boundary then loses both controls. This can occur without any saved plugin preferences.
+
+The Android adapter uses Discord's available combo box with the original tag and single-choice values. If the combo box cannot be located, a standard select keeps the choices accessible with reduced search functionality. Other Vencord targets keep their original lookup.
+
+An offline Chromium test loaded cached public login assets and opened the exported Plugins tab directly. In the patched renderer, selecting Chat by touch and Utility by keyboard reduced 152 cards to 33 and then 15. Tapping both Remove buttons restored 152. After resizing from 1440 × 940 to 600 × 480 the Voice filter returned 10 cards including VoiceMessages. These counts are specific to the tested registry. The automated browser fixture covers both selection modes and the missing-component fallback.
+
+Build 5 and this candidate use the browser identification path from startup. Neither tries mobile identification or switches to the browser after a failed attempt. PlatformIndicators reads the current user's sessions locally. For another user it reads Discord's presence store. To test externally, check from a second account with PlatformIndicators enabled while only the tablet is online on the first account. Record only the displayed platform. Live authentication, account reconnects, a second-account observation and physical Android input remain unverified.
