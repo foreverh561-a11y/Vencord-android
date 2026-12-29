@@ -19,9 +19,22 @@ export { closeNavigation, resizeDesktop } from "./touch-ui.js";
 
 import { openSettingsTabModal, PluginsTab } from "@components/settings";
 import { onceReady } from "@webpack";
+import { AccessibilityStore, FluxDispatcher } from "@webpack/common";
+
+import { initializeAndroidSendButton } from "./sendButton";
 
 let ready = false;
-onceReady.then(() => ready = true);
+onceReady.then(() => {
+    ready = true;
+    // Migrate existing installations once, then respect the user's native
+    // accessibility setting on subsequent launches.
+    void initializeAndroidSendButton(
+        localStorage,
+        () => (AccessibilityStore as unknown as { readonly isSubmitButtonEnabled?: boolean } | undefined)?.isSubmitButtonEnabled,
+        () => FluxDispatcher.dispatch({ type: "ACCESSIBILITY_SUBMIT_BUTTON_TOGGLE" })
+    ).catch(() => { /* Native settings remain available if Discord changes its store. */ });
+});
+export { initializeAndroidSendButton } from "./sendButton";
 
 // Return only a coarse readiness state, never account or message data.
 export function androidStartupState() {

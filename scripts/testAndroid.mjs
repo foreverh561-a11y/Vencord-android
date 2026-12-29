@@ -230,9 +230,27 @@ try {
             if (e.key === "Enter") window.enterCount++;
         };
     });
-    await page.waitForSelector("[data-vc-fallback]");
-    await page.click("[data-vc-fallback]");
+    await page.waitForSelector("[data-vc-compose-input]");
+    // No custom send button, even with text in the editor.
+    assert.equal(await page.$("[data-vc-fallback], .vc-android-send"), null);
+    await page.focus("[data-slate-editor]");
+    await page.keyboard.press("Enter");
     assert.equal(await page.evaluate(() => window.enterCount), 1);
+    // The fixture's own Enter handler counts the event; restore its draft
+    // so the following responsive-layout tests still exercise actual text.
+    await page.evaluate(() => document.querySelector("[data-slate-editor]").textContent = "draft");
+    assert.deepEqual(await page.evaluate(async () => {
+        const values = new Map();
+        const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+        let enabled = false, toggles = 0;
+        const init = () => Vencord.initializeAndroidSendButton(storage, () => enabled, () => { enabled = !enabled; toggles++; });
+        const first = await init();
+        const enabledAfterFirst = enabled;
+        enabled = false; // user turns the real accessibility switch off
+        const second = await init();
+        const unknown = await Vencord.initializeAndroidSendButton({ getItem: () => null, setItem: () => { throw Error("Unexpected migration"); } }, () => undefined, () => { throw Error("Unexpected toggle"); });
+        return { first, enabledAfterFirst, second, enabled, toggles, unknown };
+    }), { first: true, enabledAfterFirst: true, second: false, enabled: false, toggles: 1, unknown: false });
     await page.evaluate(() => {
         const send = document.createElement("button");
         send.type = "submit";
@@ -242,9 +260,20 @@ try {
         };
         document.querySelector(".buttons_test").append(send);
     });
-    await page.waitForSelector("[data-vc-fallback]", { hidden: true });
+    assert.equal(await page.$("[data-vc-fallback], .vc-android-send"), null);
     await page.click("button[type=submit]");
     assert.equal(await page.evaluate(() => window.enterCount), 2);
+    await page.evaluate(() => {
+        const send = document.querySelector("button[type=submit]");
+        send.remove();
+        document.querySelector("[data-slate-editor]").dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+    assert.equal(await page.$("[data-vc-fallback], .vc-android-send"), null);
+    await page.evaluate(() => {
+        const send = document.createElement("button");
+        send.type = "submit";
+        document.querySelector(".buttons_test").append(send);
+    });
     assert.equal(await page.evaluate(async () => {
         const fonts = await document.fonts.load("16px DisplayMath", "ℬ𝓑");
         const probe = document.createElement("div");
