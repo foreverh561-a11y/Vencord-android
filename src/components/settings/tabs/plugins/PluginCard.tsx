@@ -26,6 +26,7 @@ interface PluginCardProps extends React.HTMLProps<HTMLDivElement> {
 
 export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, onMouseLeave, isNew }: PluginCardProps) {
     const settings = Settings.plugins[plugin.name];
+    const android = androidPluginSupport(plugin.name);
 
     const isEnabled = () => isPluginEnabled(plugin.name);
 
@@ -85,7 +86,14 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         <AddonCard
             name={plugin.name}
             description={plugin.description}
-            footer={IS_ANDROID && <Paragraph>Android: {androidPluginSupport(plugin.name).label}</Paragraph>}
+            footer={IS_ANDROID && (
+                <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
+                    <span className="vc-android-plugin-label" style={{ width: "fit-content", borderRadius: 6, padding: "3px 7px", fontSize: 12, fontWeight: 600, color: "var(--text-default)", background: android.touchAdapted ? "var(--background-modifier-selected)" : "var(--background-modifier-hover)" }}>
+                        {android.touchAdapted ? "Android adapted · Touch controls" : android.kind === "input" ? "Android · Input limitations" : "Android · Web compatible candidate"}
+                    </span>
+                    <Paragraph>{android.label}{android.touchHint ? " · " + android.touchHint : ""}</Paragraph>
+                </div>
+            )}
             isNew={isNew}
             enabled={isEnabled()}
             setEnabled={toggleEnabled}
@@ -94,7 +102,9 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
             onMouseLeave={onMouseLeave}
             infoButton={
                 <button
-                    role="switch"
+                    type="button"
+                    aria-label={hasAnyVisibleSettings(plugin) ? "Plugin settings" : "Plugin details"}
+                    style={IS_ANDROID ? { minWidth: 40, minHeight: 40, touchAction: "manipulation" } : undefined}
                     onClick={() => openPluginModal(plugin, onRestartNeeded)}
                     className={cl("info-button")}
                 >

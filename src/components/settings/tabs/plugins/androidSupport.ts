@@ -169,8 +169,18 @@ const entries: Record<string, { kind: AndroidSupportKind; detail: string; }> = {
     petpet: { kind: "untested", detail: "Needs Android verification of plugin behavior in a live session." },
 };
 
+// Touch adaptation is separate from end-to-end compatibility. A plugin
+// may have an Android-specific UI yet still need live service verification.
+const androidAdapted: Record<string, string> = {
+    QuickReply: "Tap the QuickReply arrow beside the message composer for previous/next reply and edit actions.",
+    MessageLatency: "Tap the latency indicator to read its tooltip. Tap outside to dismiss.",
+    ImageZoom: "Open an image, hold and drag to magnify; spread two fingers to increase lens zoom. Release to close the lens.",
+    VoiceDownload: "Long press the voice message and choose its download action; use Android's save picker.",
+    VoiceMessages: "Tap the recording control and allow microphone access when prompted."
+};
+
 export function androidPluginSupport(name: string) {
     const { kind, detail } = entries[name] ?? { kind: "untested" as const, detail: "Live Android verification is still required." };
     const label = kind === "partial" ? "Partially tested" : kind === "input" ? "Input limitations" : "Not yet verified";
-    return { kind, label, detail };
+    return { kind, label, detail, touchAdapted: !!androidAdapted[name], touchHint: androidAdapted[name] };
 }
