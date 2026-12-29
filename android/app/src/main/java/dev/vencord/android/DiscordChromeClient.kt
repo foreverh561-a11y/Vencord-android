@@ -7,6 +7,11 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -32,6 +37,38 @@ internal class DiscordChromeClient(private val activity: MainActivity) : WebChro
     private var pickerPrompt: AlertDialog? = null
     private var picking = false
     private var picker: ValueCallback<Array<Uri>>? = null
+    private var fullscreen: View? = null
+    private var fullscreenCallback: CustomViewCallback? = null
+
+    // WebView's stock poster is a large play glyph, even for background videos.
+    // Use a transparent poster; Discord can still supply its own poster image.
+    override fun getDefaultVideoPoster(): Bitmap =
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+        if (fullscreen != null || activity.isFinishing || activity.isDestroyed) {
+            callback.onCustomViewHidden()
+            return
+        }
+        val root = activity.findViewById<FrameLayout>(R.id.content)
+        (view.parent as? ViewGroup)?.removeView(view)
+        fullscreen = view
+        fullscreenCallback = callback
+        view.setBackgroundColor(Color.BLACK)
+        root.addView(view, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    override fun onHideCustomView() { exitFullscreen() }
+
+    fun exitFullscreen(): Boolean {
+        val view = fullscreen ?: return false
+        fullscreen = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        val callback = fullscreenCallback
+        fullscreenCallback = null
+        callback?.onCustomViewHidden()
+        return true
+    }
 
     // Do not forward Discord or plugin console output to logcat.
     override fun onConsoleMessage(message: ConsoleMessage) = true

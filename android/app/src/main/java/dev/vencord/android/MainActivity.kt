@@ -50,7 +50,8 @@ class MainActivity : Activity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
+            mediaPlaybackRequiresUserGesture = true
             textZoom = 100
             setSupportZoom(true)
             builtInZoomControls = true
@@ -65,11 +66,12 @@ class MainActivity : Activity() {
         if (!AndroidBridge(view, host, ::confirmLink, services, ::androidControl).install()) return requireWebView()
 
         findViewById<FrameLayout>(R.id.content).addView(view)
-         // Use the WebView's window, not the physical display, in split and freeform modes.
+        // Use the WebView's window, not the physical display, in split and freeform modes.
         view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) updateViewport(view)
         }
         view.loadUrl(appUrl)
+        view.post { updateViewport(view) }
     }
 
     private fun reloadDiscord() {
@@ -208,6 +210,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Handles WebView history on Android 9 and later")
     override fun onBackPressed() {
+        if (chrome.exitFullscreen()) return
         val view = browser
         if (view == null) return finish()
         view.evaluateJavascript("window.Vencord?.closeNavigation?.() === true") { closed ->
@@ -238,6 +241,7 @@ class MainActivity : Activity() {
     }
 
     private fun disposeBrowser() {
+        chrome.exitFullscreen()
         recovery?.dismiss()
         linkDialog?.dismiss()
         chrome.cancelPending()

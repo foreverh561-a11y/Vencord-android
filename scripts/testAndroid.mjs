@@ -250,7 +250,7 @@ try {
         await page.setViewport({ width, height, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
         await page.evaluate(w => Vencord.resizeDesktop(w), width);
         await page.waitForFunction(w => Math.abs(visualViewport.width * visualViewport.scale - w) < 2, {}, width);
-        await page.waitForSelector(".vc-android-nav", width < 760 ? { visible: true } : { hidden: true });
+        await page.waitForSelector(".vc-android-nav", width < 1000 ? { visible: true } : { hidden: true });
     };
     const checkDrawer = async () => {
         const geometry = await page.evaluate(() => {
@@ -274,7 +274,7 @@ try {
     await resize(550, 500);
     await page.tap(".vc-android-nav");
     await checkDrawer();
-    await page.mouse.click(620, 160);
+    await page.mouse.click(510, 160);
     assert.equal(await page.$(".vc-android-nav-open"), null);
     await page.click(".vc-android-nav");
     for (const [width, height] of [[360, 640], [320, 290], [680, 235], [680, 550], [540, 460]]) {
@@ -309,6 +309,30 @@ try {
     await page.waitForSelector('[data-vc-sidebar="grid"]');
     await page.tap(".vc-android-nav");
     await checkDrawer();
+    // Verify the actual floating-window scale and the editor's room with a crowded action bar.
+    await resize(420, 640);
+    await page.evaluate(() => {
+        const row = document.querySelector(".buttons_test");
+        for (let i = 0; i < 12; i++) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Action " + i;
+            row.insertBefore(button, row.lastElementChild);
+        }
+    });
+    await page.waitForSelector("[data-vc-compose-actions]");
+    const geometry = await page.evaluate(() => {
+        const editor = document.querySelector("[data-slate-editor]").getBoundingClientRect();
+        const row = document.querySelector("[data-vc-compose-actions]").getBoundingClientRect();
+        return { scale: visualViewport.scale, editorWidth: editor.width, editorBottom: editor.bottom, actionsTop: row.top, windowWidth: visualViewport.width };
+    });
+    assert.ok(Math.abs(geometry.scale - 1) < .05, JSON.stringify(geometry));
+    assert.ok(geometry.editorWidth >= geometry.windowWidth * .6 && geometry.editorBottom <= geometry.actionsTop + 1, JSON.stringify(geometry));
+    await page.click(".vc-android-nav");
+    await page.evaluate(() => document.querySelector("[data-slate-editor]").focus());
+    assert.equal(await page.$(".vc-android-nav-open"), null);
+    await resize(860, 520);
+    assert.equal(await page.$(".vc-android-nav-open"), null);
     await resize(1280, 720);
     assert.equal(await page.$(".vc-android-nav-open"), null);
     assert.equal(await page.$eval(".sidebar_test", el => getComputedStyle(el).position), "relative");
