@@ -92,6 +92,13 @@ document.addEventListener("DOMContentLoaded", () => {
             overscroll-behavior: contain;
         }
         .vc-chatbar-button [role="button"] { touch-action: manipulation; }
+        [data-vc-image-zoom] { touch-action: none; }
+        @media (hover: none) and (pointer: coarse) {
+            .vc-addon-title-container { height: auto; min-height: 1.25em; }
+            .vc-addon-title { position: static; overflow-wrap: anywhere; white-space: normal; }
+            .vc-addon-title:hover { animation: none; }
+            .vc-addon-note { height: auto; -webkit-line-clamp: unset; line-clamp: unset; }
+        }
         .vc-android-held [class*="buttons_"] { opacity: 1; visibility: visible; }
         .vc-android-nav:focus-visible {
             outline: 2px solid white; outline-offset: 2px;
@@ -757,34 +764,73 @@ document.addEventListener("DOMContentLoaded", () => {
     schedule();
 }, { once: true });
 
-// A stationary touch reveals hover UI. Leave normal clicks, scrolling and hardware pointers alone.
+// Touch-only compatibility for passive plugin indicators and deliberate
+// long presses. Do not simulate clicks or interfere with selection, scrolling,
+// interactive controls, or mouse/keyboard users.
 let timer;
 let held;
 let origin;
+let suppressClick;
+let tip;
+const interactive = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menuitem"], [role="switch"], [role="slider"], [tabindex]';
+const excludedTouch = 'input, textarea, select, [contenteditable="true"], [data-vc-touch="native"], [data-vc-image-zoom]';
+const pluginHint = '[data-vc-touch="tooltip"], [data-vc-touch="hover"], [class^="vc-"][aria-label], [class*=" vc-"][aria-label], [class^="vc-"][title], [class*=" vc-"][title], [class^="vc-"][aria-describedby], [class*=" vc-"][aria-describedby], [class^="vc-"] [aria-label], [class*=" vc-"] [aria-label]';
+const menuTarget = '[data-vc-sidebar] [role="treeitem"], [data-vc-sidebar] a[href^="/channels/"], [id^="chat-messages-"] [class*="message_"]';
 function clearHold() {
     clearTimeout(timer);
     origin = null;
     if (held) {
         held.classList.remove("vc-android-held");
         held.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+        held.dispatchEvent(new MouseEvent("mouseleave"));
         held = null;
     }
+    tip?.remove();
+    tip = null;
 }
-
+function showHover(target, event) {
+    held = target;
+    held.classList.add("vc-android-held");
+    const position = { clientX: event.clientX, clientY: event.clientY };
+    target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, ...position }));
+    target.dispatchEvent(new MouseEvent("mouseenter", position));
+    // HTML title attributes have no reliable touch presentation. A small
+    // viewport-bounded text-only fallback makes them readable without hover.
+    const title = target.getAttribute("title");
+    if (title) {
+        tip = document.createElement("div");
+        tip.className = "vc-android-touch-tip";
+        tip.setAttribute("role", "tooltip");
+        tip.textContent = title;
+        tip.style.cssText = "position:fixed;z-index:2147483647;max-width:min(300px,calc(100vw - 16px));padding:8px 12px;border-radius:8px;background:var(--background-floating,#18191c);color:var(--text-normal,#fff);font-size:14px;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 2px 12px #0006";
+        document.body.append(tip);
+        const box = target.getBoundingClientRect(), rect = tip.getBoundingClientRect();
+        tip.style.left = Math.max(8, Math.min(box.left, innerWidth - rect.width - 8)) + "px";
+        tip.style.top = Math.max(8, Math.min(box.bottom + 6, innerHeight - rect.height - 8)) + "px";
+    }
+}
 document.addEventListener("pointerdown", e => {
     clearHold();
-    if (e.pointerType !== "touch" || !e.isPrimary || !(e.target instanceof Element)) return;
-    const target = e.target.closest('[data-vc-sidebar] [role="treeitem"], [data-vc-sidebar] a[href^="/channels/"], .vc-chatbar-button [role="button"], [class*="vc-"][aria-label], body [class*="vc-"] [aria-label], [id^="chat-messages-"] [class*="message_"]');
-    if (!target || e.target.closest('input, textarea, [contenteditable="true"]') || (e.target.closest("a") && !target.closest("[data-vc-sidebar]"))) return;
-    origin = e;
+    suppressClick = null;
+    if (e.pointerType !== "touch" || !e.isPrimary || !(e.target instanceof Element) || e.target.closest(excludedTouch)) return;
+    const hint = e.target.closest(pluginHint);
+    const menu = e.target.closest(menuTarget);
+    // A plugin hint inside a message wins over the message's context menu.
+    // Never steal a link or ordinary form/control activation.
+    const action = e.target.closest(interactive);
+    const target = hint ?? menu ?? e.target.closest(".vc-chatbar-button [role=button]");
+    if (!target || (action && !target.contains(action) && !action.contains(target)) ||
+        (action?.matches("a") && !target.closest("[data-vc-sidebar]"))) return;
+    const passive = !!hint && !action;
+    const canMenu = !hint && !!menu && (!action || target === action);
+    // Don't convert an ordinary click inside a message into a context menu.
+    if (action && !hint && !canMenu && !target.closest(".vc-chatbar-button")) return;
+    origin = { event: e, target, passive, canMenu, pointerId: e.pointerId };
     timer = setTimeout(() => {
-        held = target;
-        target.classList.add("vc-android-held");
-        target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
-        if (target.closest('[data-vc-sidebar], [id^="chat-messages-"]')) {
-            target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: e.clientX, clientY: e.clientY }));
-        }
-        timer = setTimeout(clearHold, 3000);
+        if (!target.isConnected) return clearHold();
+        showHover(target, e);
+        suppressClick = { target, until: performance.now() + 1000 };
+        if (canMenu) target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: e.clientX, clientY: e.clientY }));
     }, 450);
 }, true);
 document.addEventListener("contextmenu", e => {
@@ -793,27 +839,26 @@ document.addEventListener("contextmenu", e => {
     e.stopPropagation();
 }, true);
 document.addEventListener("pointermove", e => {
-    if (origin && e.pointerId === origin.pointerId && Math.hypot(e.clientX - origin.clientX, e.clientY - origin.clientY) > 10) clearHold();
+    if (origin && e.pointerId === origin.pointerId &&
+        Math.hypot(e.clientX - origin.event.clientX, e.clientY - origin.event.clientY) > 10) clearHold();
 }, { capture: true, passive: true });
-// A short tap on a passive plugin badge reveals its existing hover tooltip.
-// Leave buttons, links and keyboard activation to their original handlers.
 document.addEventListener("pointerup", e => {
-    const badge = origin?.target.closest('[class*="vc-"][aria-label], body [class*="vc-"] [aria-label]');
-    if (!held && badge && e.pointerId === origin.pointerId &&
-        !badge.closest('button, a, [role="button"], [role="menuitem"], [tabindex]')) {
-        clearTimeout(timer);
-        held = badge;
-        badge.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX: e.clientX, clientY: e.clientY }));
-        timer = setTimeout(clearHold, 3000);
-    }
+    if (!origin || e.pointerId !== origin.pointerId) return;
+    clearTimeout(timer);
+    if (!held && origin.passive) showHover(origin.target, e);
     origin = null;
-    if (!held) clearTimeout(timer);
+    // The passive hint stays until the next tap, scroll or Escape.
+    // A long press blocks only its own trailing click.
 }, true);
 document.addEventListener("pointercancel", clearHold, true);
 document.addEventListener("click", e => {
-    if (held?.classList.contains("vc-android-held") && e.detail && held.contains(e.target)) {
+    if (suppressClick && performance.now() < suppressClick.until && e.detail &&
+        suppressClick.target.contains(e.target)) {
         e.preventDefault();
         e.stopPropagation();
+        suppressClick = null;
     }
 }, true);
+document.addEventListener("scroll", clearHold, { capture: true, passive: true });
+document.addEventListener("keydown", e => { if (e.key === "Escape") clearHold(); });
 window.addEventListener("blur", clearHold);

@@ -736,6 +736,50 @@ try {
         return opened && !visible;
     }), true);
 
+    // Passive title-only hints, nested targets and scrolling must work
+    // without a physical mouse. Ordinary buttons still receive one click.
+    assert.ok(await page.evaluate(() => {
+        const hint = document.createElement("span");
+        hint.className = "vc-title-only";
+        hint.title = "Touch-only information";
+        hint.innerHTML = "<i>Info</i>";
+        document.body.append(hint);
+        const child = hint.firstElementChild;
+        const send = (node, type, x = 0, y = 0) => node.dispatchEvent(new PointerEvent(type, {
+            pointerType: "touch", isPrimary: true, pointerId: 7, clientX: x, clientY: y, bubbles: true
+        }));
+        send(child, "pointerdown");
+        send(child, "pointerup");
+        const opened = document.querySelector(".vc-android-touch-tip")?.textContent === hint.title;
+        document.dispatchEvent(new Event("scroll"));
+        const dismissed = !document.querySelector(".vc-android-touch-tip");
+        send(child, "pointerdown");
+        send(child, "pointermove", 0, 40);
+        send(child, "pointerup");
+        const scrollSafe = !document.querySelector(".vc-android-touch-tip");
+        const button = document.createElement("button");
+        button.className = "vc-action-test";
+        button.setAttribute("aria-label", "Action");
+        let clicks = 0;
+        button.onclick = () => clicks++;
+        document.body.append(button);
+        send(button, "pointerdown");
+        send(button, "pointerup");
+        button.click();
+        hint.remove();
+        button.remove();
+        return opened && dismissed && scrollSafe && clicks === 1;
+    }), "Touch hints must be readable without stealing clicks or scrolling");
+    const support = await page.evaluate(() => ({
+        reply: Vencord.androidPluginSupport("QuickReply"),
+        image: Vencord.androidPluginSupport("ImageZoom"),
+        unknown: Vencord.androidPluginSupport("FakeNitro")
+    }));
+    assert.ok(support.reply.touchAdapted && support.image.touchAdapted && !support.unknown.touchAdapted);
+    const adapted = await page.evaluate(() => ["PlatformIndicators", "TypingIndicator", "ShowTimeoutDuration", "UserVoiceShow", "ShowConnections", "CopyFileContents"].map(name => Vencord.androidPluginSupport(name)));
+    assert.ok(adapted.every(item => item.touchAdapted && item.touchHint));
+    assert.match(support.reply.touchHint, /Tap/);
+
     const css = ":root { --android-test: saved; }";
     const preferences = await page.evaluate(async css => {
         Vencord.Settings.plugins.AlwaysExpandRoles.enabled = true;

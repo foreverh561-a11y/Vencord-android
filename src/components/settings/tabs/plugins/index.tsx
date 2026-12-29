@@ -84,6 +84,7 @@ const enum SearchStatus {
     NEW,
     USER_PLUGINS,
     API_PLUGINS,
+    ANDROID_TOUCH,
     ANDROID_PARTIAL,
     ANDROID_INPUT,
     ANDROID_UNTESTED,
@@ -172,6 +173,9 @@ function PluginSettings() {
         switch (status) {
             case SearchStatus.ANDROID_UNAVAILABLE:
                 return false;
+            case SearchStatus.ANDROID_TOUCH:
+                if (!androidPluginSupport(plugin.name).touchAdapted) return false;
+                break;
             case SearchStatus.ANDROID_PARTIAL:
                 if (androidPluginSupport(plugin.name).kind !== "partial") return false;
                 break;
@@ -280,8 +284,9 @@ function PluginSettings() {
 
             {IS_ANDROID && (
                 <Card className={Margins.top16}>
-                    <Heading tag="h4">Android compatibility</Heading>
-                    <Paragraph>Partially tested means automated evidence exists. Input limitations require touch adaptation or a keyboard. Unverified plugins may work but have not been tested on a physical Android device.</Paragraph>
+                    <Heading tag="h4">Android plugins · Touch-first</Heading>
+                    <Paragraph>Tap passive indicators for information, long press for actions, and tap outside to dismiss. Open plugin details for gesture instructions.</Paragraph>
+                    <Paragraph>Android adapted identifies plugins with Android-specific controls or integrations. Partially tested means automated evidence exists; unverified plugins still need live device testing. Some desktop features require a keyboard or are unavailable.</Paragraph>
                     <Paragraph>{Object.keys(Plugins).length} bundled definitions · {Object.keys(ExcludedPlugins).length} unavailable</Paragraph>
                 </Card>
             )}
@@ -312,6 +317,7 @@ function PluginSettings() {
                             { label: "Show New", value: SearchStatus.NEW },
                             hasUserPlugins && { label: "Show UserPlugins", value: SearchStatus.USER_PLUGINS },
                             { label: "Show API Plugins", value: SearchStatus.API_PLUGINS },
+                            IS_ANDROID && { label: "Android: touch adapted", value: SearchStatus.ANDROID_TOUCH },
                             IS_ANDROID && { label: "Android: partially tested", value: SearchStatus.ANDROID_PARTIAL },
                             IS_ANDROID && { label: "Android: input limitations", value: SearchStatus.ANDROID_INPUT },
                             IS_ANDROID && { label: "Android: not yet verified", value: SearchStatus.ANDROID_UNTESTED },

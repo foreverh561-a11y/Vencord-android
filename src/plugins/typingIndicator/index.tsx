@@ -20,6 +20,7 @@ import "./style.css";
 
 import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
+import { AndroidInfoButton } from "@components/AndroidInfoButton";
 import ErrorBoundary from "@components/ErrorBoundary";
 import TypingTweaksPlugin, { buildSeveralUsers } from "@plugins/typingTweaks";
 import { Devs } from "@utils/constants";
@@ -113,6 +114,11 @@ function TypingIndicator({ channelId, guildId }: { channelId: string; guildId: s
                                     className="vc-typing-indicator-avatars"
                                 />
                             </div>
+                        )}
+                        {IS_ANDROID && (
+                            <AndroidInfoButton text={tooltipText!} label="Who is typing">
+                                <span aria-hidden="true">ⓘ</span>
+                            </AndroidInfoButton>
                         )}
                         {((settings.store.indicatorMode & IndicatorMode.Dots) === IndicatorMode.Dots) && (
                             <div className="vc-typing-indicator-dots">

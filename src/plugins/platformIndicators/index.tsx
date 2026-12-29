@@ -22,6 +22,7 @@ import { addProfileBadge, BadgePosition, BadgeUserArgs, ProfileBadge, removeProf
 import { addMemberListDecorator, removeMemberListDecorator } from "@api/MemberListDecorators";
 import { addMessageDecoration, removeMessageDecoration } from "@api/MessageDecorations";
 import { definePluginSettings } from "@api/Settings";
+import { AndroidInfoButton } from "@components/AndroidInfoButton";
 import { Devs } from "@utils/constants";
 import { areStatesTheSame } from "@utils/react";
 import definePlugin, { OptionType } from "@utils/types";
@@ -105,7 +106,13 @@ const settings = definePluginSettings({
 });
 
 function Icon(path: string, opts?: { viewBox?: string; width?: number; height?: number; }) {
-    return ({ color, tooltip, small }: { color: string; tooltip: string; small: boolean; }) => (
+    return ({ color, tooltip, small }: { color: string; tooltip: string; small: boolean; }) => IS_ANDROID ? (
+        <AndroidInfoButton text={tooltip} label={tooltip}>
+            <svg height={(opts?.height ?? 20) - (small ? 3 : 0)} width={(opts?.width ?? 20) - (small ? 3 : 0)} viewBox={opts?.viewBox ?? "0 0 24 24"} fill={color} aria-hidden="true">
+                <path d={path} />
+            </svg>
+        </AndroidInfoButton>
+    ) : (
         <Tooltip text={tooltip}>
             {tooltipProps => (
                 <svg

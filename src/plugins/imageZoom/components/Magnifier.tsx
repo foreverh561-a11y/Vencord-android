@@ -70,7 +70,64 @@ export const Magnifier = ErrorBoundary.wrap<MagnifierProps>(({ instance, size: i
                 currentVideoElementRef.current.currentTime = originalVideoElementRef.current.currentTime;
         };
 
+        let touchActive = false;
+        let pinchDistance = 0;
+        let pinchZoom = zoom.current;
+        let mounted = true;
+        const updateTouchPosition = (touches: TouchList) => {
+            const box = element.current?.getBoundingClientRect();
+            if (!box || !touches.length) return;
+            const first = touches[0], second = touches[1];
+            let x = first.clientX, y = first.clientY;
+            if (second) {
+                const distance = Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+                if (!pinchDistance) {
+                    pinchDistance = Math.max(1, distance);
+                    pinchZoom = zoom.current;
+                }
+                zoom.current = Math.max(1, Math.min(50, pinchZoom * distance / pinchDistance));
+                x = (first.clientX + second.clientX) / 2;
+                y = (first.clientY + second.clientY) / 2;
+            } else {
+                pinchDistance = 0;
+            }
+            const offset = size.current / 2;
+            setLensPosition({ x: x - offset, y: y - offset });
+            setImagePosition({ x: -((x - box.left) * zoom.current - offset), y: -((y - box.top) * zoom.current - offset) });
+            setOpacity(1);
+        };
+        const onTouchStart = (e: TouchEvent) => {
+            if (!IS_ANDROID || !element.current?.contains(e.target as Node)) return;
+            // Only the opened viewer's media surface owns the gesture.
+            // Outside the viewer, scrolling and browser interactions remain normal.
+            if (!touchActive) {
+                zoom.current = settings.store.zoom;
+                size.current = settings.store.size;
+                pinchDistance = 0;
+                touchActive = true;
+            }
+            if (e.cancelable) e.preventDefault();
+            updateTouchPosition(e.touches);
+        };
+        const onTouchMove = (e: TouchEvent) => {
+            if (!touchActive) return;
+            if (e.cancelable) e.preventDefault();
+            updateTouchPosition(e.touches);
+        };
+        const endTouch = (e: TouchEvent) => {
+            if (!touchActive) return;
+            if (e.type !== "touchcancel" && e.touches.length) {
+                pinchDistance = 0;
+                updateTouchPosition(e.touches);
+                return;
+            }
+            touchActive = false;
+            pinchDistance = 0;
+            if (settings.store.saveZoomValues) settings.store.zoom = zoom.current;
+            setOpacity(0);
+        };
         const updateMousePosition = (e: MouseEvent) => {
+            if (touchActive) return;
             if (!element.current) return;
 
             if (instance.state.mouseOver && instance.state.mouseDown) {
@@ -122,8 +179,11 @@ export const Magnifier = ErrorBoundary.wrap<MagnifierProps>(({ instance, size: i
         };
 
         waitFor(() => instance.state.readyState === "READY", () => {
+            if (!mounted) return;
             const elem = document.getElementById(ELEMENT_ID) as HTMLDivElement;
+            if (!elem) return;
             element.current = elem;
+            if (IS_ANDROID) elem.setAttribute("data-vc-image-zoom", "");
             elem.querySelector("img,video")?.setAttribute("draggable", "false");
             if (instance.props.animated) {
                 originalVideoElementRef.current = elem!.querySelector("video")!;
@@ -139,8 +199,21 @@ export const Magnifier = ErrorBoundary.wrap<MagnifierProps>(({ instance, size: i
         document.addEventListener("mousedown", onMouseDown);
         document.addEventListener("mouseup", onMouseUp);
         document.addEventListener("wheel", onWheel);
+        if (IS_ANDROID) {
+            document.addEventListener("touchstart", onTouchStart, { passive: false });
+            document.addEventListener("touchmove", onTouchMove, { passive: false });
+            document.addEventListener("touchend", endTouch);
+            document.addEventListener("touchcancel", endTouch);
+        }
 
         return () => {
+            mounted = false;
+            element.current?.removeAttribute("data-vc-image-zoom");
+            document.removeEventListener("touchstart", onTouchStart);
+            document.removeEventListener("touchmove", onTouchMove);
+            document.removeEventListener("touchend", endTouch);
+            document.removeEventListener("touchcancel", endTouch);
+            originalVideoElementRef.current?.removeEventListener("timeupdate", syncVideos);
             document.removeEventListener("keydown", onKeyDown);
             document.removeEventListener("keyup", onKeyUp);
             document.removeEventListener("mousemove", updateMousePosition);
