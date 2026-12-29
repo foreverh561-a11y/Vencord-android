@@ -133,14 +133,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 position: relative; box-sizing: border-box;
                 width: 100% !important; max-width: 100% !important;
                 height: 100dvh !important; max-height: 100dvh !important;
-                /* Own the compact shell's tracks. Leaving Discord's desktop
-                   row sizing in place can stretch the title bar over a third
-                   of the window even when the outer page is correctly marked. */
-                display: grid !important;
-                grid-template-columns: [start] 0px [guildsEnd] 0px [channelsEnd] minmax(0, 1fr) [end] !important;
-                grid-template-rows: var(--vc-android-header) [titleBarEnd] auto [noticeEnd] minmax(0, 1fr) [end] !important;
-                grid-template-areas: "titleBar titleBar titleBar" "notice notice notice" "guildsList channelsList page" !important;
-                align-content: stretch !important; align-items: stretch !important;
+                /* A compact shell is a vertical stack, not a desktop grid.
+                   No named or implicit grid rows may consume its height. */
+                display: flex !important; flex-direction: column !important;
+                align-items: stretch !important; justify-content: flex-start !important;
                 row-gap: 0 !important;
             }
             .vc-android-compact [data-vc-area]:not([data-vc-base]) {
@@ -148,17 +144,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 grid-column: 1 / -1 !important;
                 width: 100% !important; max-width: 100% !important;
             }
-            /* Only the outer page branch participates in the shell layout.
-               Reserve the bounded title row and a real notice row, which
-               collapses to zero when there is no direct notice. */
+            /* Only the outer page participates in the shell stack. */
             .vc-android-compact [data-vc-base] > [data-vc-area],
             .vc-android-compact [data-vc-base][data-vc-area] > [data-vc-content] {
-                grid-row: noticeEnd / end !important;
-                grid-column: start / end !important;
+                flex: 1 1 0 !important; order: 0 !important;
                 align-self: stretch !important; min-height: 0 !important;
             }
             .vc-android-compact [data-vc-base] > :is([class^="notice_"], [class*=" notice_"], [class^="notices_"], [class*=" notices_"], [class^="noticeContainer_"], [class*=" noticeContainer_"]) {
-                grid-area: notice !important;
+                flex: 0 0 auto !important; order: -1 !important;
                 min-width: 0 !important;
             }
             .vc-android-compact [data-vc-area] > [data-vc-content] {
@@ -166,11 +159,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 min-height: 0 !important; min-width: 0 !important;
             }
             .vc-android-compact [data-vc-base] > :is([class^="bar_"], [class*=" bar_"]) {
-                grid-area: titleBar !important;
+                flex: 0 0 var(--vc-android-header) !important; order: -2 !important;
                 box-sizing: border-box;
                 height: var(--vc-android-header) !important;
                 min-height: 0 !important; max-height: var(--vc-android-header) !important;
-                align-self: start !important;
+                align-self: stretch !important;
                 margin-block: 0 !important;
                 margin-inline-start: var(--vc-android-header);
             }
@@ -330,6 +323,100 @@ document.addEventListener("DOMContentLoaded", () => {
         return node;
     }
 
+    // Critical shell declarations must win even against late-loaded theme
+    // and Discord rules. The device report showed five implicit grid tracks
+    // despite the stylesheet override. Own only shell geometry, remember
+    // original inline values and restore them on fullscreen or remount.
+    const shellStyles = new Map();
+    let observedShell = new Set();
+    // React and theme code can rewrite inline geometry without resizing or
+    // replacing a node. Observe only the handful of shell nodes, not every
+    // animated message. Ignore our own writes by comparing the applied values.
+    const shellObserver = new MutationObserver(records => {
+        if (!compactWindow) return;
+        for (const { target } of records) {
+            const saved = shellStyles.get(target);
+            if (saved && [...saved].some(([name, original]) =>
+                target.style.getPropertyValue(name) !== original.applied ||
+                target.style.getPropertyPriority(name) !== "important")) {
+                schedule();
+                return;
+            }
+        }
+    });
+    function observeShell() {
+        const nodes = new Set(shellStyles.keys());
+        if (nodes.size === observedShell.size && [...nodes].every(node => observedShell.has(node))) return;
+        shellObserver.disconnect();
+        for (const node of nodes) shellObserver.observe(node, { attributes: true, attributeFilter: ["style"] });
+        observedShell = nodes;
+    }
+    function applyShell(base, area, page) {
+        const next = new Map();
+        const add = (node, values) => {
+            if (node) next.set(node, { ...next.get(node), ...values });
+        };
+        const stack = {
+            display: "flex", "flex-direction": "column", "align-items": "stretch",
+            "justify-content": "flex-start", "row-gap": "0px", "min-height": "0px",
+            "min-width": "0px"
+        };
+        const fill = {
+            "flex-grow": "1", "flex-shrink": "1", "flex-basis": "0px",
+            "min-height": "0px", "min-width": "0px", height: "0px",
+            "align-self": "stretch", order: "0", "max-width": "100%",
+            "margin-top": "0px", "margin-bottom": "0px"
+        };
+        add(base, {
+            ...stack, position: "relative", "box-sizing": "border-box",
+            height: "100dvh", "max-height": "100dvh", width: "100%", "max-width": "100%",
+            "--custom-app-top-bar-height": "40px"
+        });
+        if (area !== base) add(area, { ...stack, ...fill, position: "relative" });
+        add(page, fill);
+        const title = [...base.children].find(node => node.matches(byPrefix("bar")));
+        add(title, {
+            "flex-grow": "0", "flex-shrink": "0", "flex-basis": "40px",
+            height: "40px", "min-height": "40px", "max-height": "40px",
+            "box-sizing": "border-box", "align-self": "stretch", order: "-2",
+            "margin-top": "0px", "margin-bottom": "0px", "margin-inline-start": "40px"
+        });
+        for (const node of base.children) {
+            if (node.matches(byPrefix("notice") + "," + byPrefix("notices") + "," + byPrefix("noticeContainer")))
+                add(node, { "flex-grow": "0", "flex-shrink": "0", "flex-basis": "auto", order: "-1" });
+        }
+        reconcileShell(next);
+    }
+    function reconcileShell(next = new Map()) {
+        for (const [node, saved] of shellStyles) {
+            for (const [name, original] of saved) {
+                if (next.get(node)?.[name] != null) continue;
+                // Do not overwrite a newer value from Discord or a plugin.
+                if (node.style.getPropertyValue(name) === original.applied && node.style.getPropertyPriority(name) === "important") {
+                    if (original.value) node.style.setProperty(name, original.value, original.priority);
+                    else node.style.removeProperty(name);
+                }
+                saved.delete(name);
+            }
+            if (!saved.size) shellStyles.delete(node);
+        }
+        for (const [node, values] of next) {
+            let saved = shellStyles.get(node);
+            if (!saved) shellStyles.set(node, saved = new Map());
+            for (const [name, value] of Object.entries(values)) {
+                const current = node.style.getPropertyValue(name), priority = node.style.getPropertyPriority(name);
+                let original = saved.get(name);
+                if (!original || current !== original.applied || priority !== "important") {
+                    original = { value: current, priority, applied: "" };
+                    saved.set(name, original);
+                }
+                if (current !== value || priority !== "important") node.style.setProperty(name, value, "important");
+                original.applied = node.style.getPropertyValue(name);
+            }
+        }
+        observeShell();
+    }
+
     const chatMarkers = new Map();
     const historySelector = '[data-list-id="chat-messages"],[id^="chat-messages-"],[role="log"]';
     function findHistory(column) {
@@ -382,7 +469,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const markedHead = page.querySelector("[data-vc-chat-head]");
             const markedHistory = page.querySelector("[data-vc-chat-history]");
             const report = {
-                schema: 1,
+                schema: 2,
                 viewport: [window.innerWidth, window.innerHeight, visualViewport?.width ?? 0, visualViewport?.height ?? 0].map(round),
                 compact: root.classList.contains("vc-android-compact"),
                 drawerOpen: root.classList.contains("vc-android-nav-open"),
@@ -399,7 +486,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 baseChildren: activeBase ? [...activeBase.children].slice(0, 12).map(describe) : []
             };
             lastLayoutReport = report;
-            if (!markedHead || !markedHistory ||
+            if (!markedHead || !markedHistory || page.getBoundingClientRect().top > 120 ||
                 markedHead.getBoundingClientRect().top - page.getBoundingClientRect().top > 120 ||
                 markedHistory.getBoundingClientRect().height < 35)
                 lastProblemReport = report;
@@ -425,9 +512,13 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!body) continue;
             // Only a header sibling of the chat body is eligible. Do not
             // reorder arbitrary message headings, call controls or tooltips.
-            const head = [...chat.children].find(node => node !== body &&
-                (node.matches(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",header,[role=banner],[role=toolbar],section[aria-label]") ||
-                 node.querySelector(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",[role=toolbar]")));
+            const inFlow = [...chat.children].filter(node => node !== body &&
+                !["fixed", "absolute"].includes(getComputedStyle(node).position));
+            // Honor report: an unrelated fixed overlay precedes the real
+            // subtitleContainer. Prefer that direct, in-flow channel header.
+            const head = inFlow.find(node => node.matches(byPrefix("subtitleContainer"))) ??
+                inFlow.find(node => node.matches(byPrefix("title") + ",header,[role=banner],[role=toolbar],section[aria-label]")) ??
+                inFlow.find(node => node.querySelector(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",[role=toolbar]"));
             if (!head) continue;
             for (let node = chat.parentElement; node && page.contains(node); node = node.parentElement)
                 mark(node, "path");
@@ -512,6 +603,7 @@ document.addEventListener("DOMContentLoaded", () => {
             base.dataset.vcBase = "";
             area.dataset.vcArea = "";
             page.dataset.vcContent = "";
+            applyShell(base, area, page);
             refreshChat(page);
             const members = page.querySelector(byPrefix("membersWrap"));
             if (activeMembers !== members) activeMembers?.removeAttribute("data-vc-members");
@@ -544,6 +636,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         } else {
             root.classList.remove("vc-android-compact");
+            reconcileShell();
             closeNavigation();
             nav.remove();
             backdrop.remove();
