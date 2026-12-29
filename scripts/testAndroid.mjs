@@ -57,11 +57,11 @@ function installHost(preferences) {
     window.VencordAndroid = {
         postMessage(data) {
             const { id, action, key, value } = JSON.parse(data);
-            if (["save", "copy", "notice"].includes(action)) window.serviceCalls.push({ action, key, value });
+            if (["save", "copy", "notice", "control"].includes(action)) window.serviceCalls.push({ action, key, value });
             else if (action === "open") window.opened.push(value);
             else if (action === "write") preferences[key] = value;
             else if (action !== "read") throw new Error("Unexpected Android bridge action");
-            const reply = { id, ok: true, value: action === "read" ? preferences[key] ?? null : null };
+            const reply = { id, ok: true, value: action === "read" ? preferences[key] ?? null : action === "control" && key === "info" ? "1.15.23-android.test" : null };
             queueMicrotask(() => this.onmessage({ data: JSON.stringify(reply) }));
         }
     };
@@ -136,6 +136,7 @@ try {
     assert.equal(startup.hooked, true);
     assert.deepEqual(startup.sections, ["vencord_section", "billing_section"]);
     assert.deepEqual(startup.tabs.slice(0, 3), ["vencord_main", "vencord_plugins", "vencord_themes"]);
+    assert.ok(startup.tabs.includes("vencord_android"));
     assert.ok(!startup.tabs.includes("vencord_cloud"));
     assert.equal(await page.evaluate(() => Vencord.openPlugins()), false);
     assert.ok(startup.css > 0);
@@ -235,7 +236,15 @@ try {
     assert.equal(await page.evaluate(() => window.enterCount), 2);
     assert.equal(await page.evaluate(async () => {
         const fonts = await document.fonts.load("16px DisplayMath", "ℬ𝓑");
-        return fonts.length && getComputedStyle(document.querySelector(".username_test")).fontFamily.includes("DisplayMath");
+        const probe = document.createElement("div");
+        probe.innerHTML = '<div class="typing_test"><strong>ℬ𝓑</strong></div><span class="mention">ℬ𝓑</span><div class="placeholder_test">ℬ𝓑</div><div class="markup_test"><span>ℬ𝓑</span><code>code</code></div><div data-slate-editor><span>ℬ𝓑</span></div>';
+        document.body.append(probe);
+        const selectors = [".typing_test strong", ".mention", ".placeholder_test", ".markup_test span", "[data-slate-editor] span"];
+        const ok = fonts.length && getComputedStyle(document.querySelector(".username_test")).fontFamily.includes("DisplayMath")
+            && selectors.every(selector => getComputedStyle(probe.querySelector(selector)).fontFamily.includes("DisplayMath"))
+            && !getComputedStyle(probe.querySelector("code")).fontFamily.includes("DisplayMath");
+        probe.remove();
+        return !!ok;
     }), true);
     const resize = async (width, height) => {
         await page.setViewport({ width, height, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -425,9 +434,12 @@ try {
         await ServiceTest.copyText("hello");
         await ServiceTest.notifyPlugin("Vencord", "Test");
         await ServiceTest.exportFile(new File(["x".repeat(25000)], "test.txt"));
+        if (await ServiceTest.androidControl("info") !== "1.15.23-android.test") throw Error("Missing Android version");
+        for (const action of ["updates", "services", "reload"]) await ServiceTest.androidControl(action);
         return window.serviceCalls;
     });
-    assert.deepEqual(calls.map(c => c.action), ["copy", "notice", "save"]);
+    assert.deepEqual(calls.map(c => c.action), ["copy", "notice", "save", "control", "control", "control", "control"]);
+    assert.deepEqual(calls.slice(3).map(c => c.key), ["info", "updates", "services", "reload"]);
     assert.equal(Buffer.from(calls[2].value, "base64").toString(), "x".repeat(25000));
     await assert.rejects(servicePage.evaluate(() => ServiceTest.downloadVoice("https://example.org/attachments/1")));
     await servicePage.close();

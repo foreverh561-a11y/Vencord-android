@@ -47,8 +47,21 @@ export function closeNavigation() {
 
 document.addEventListener("DOMContentLoaded", () => {
     const css = `
-        :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"], [class*="userTag_"], [class*="title_"], [data-slate-editor]) {
-            font-family: DisplayMath, var(--font-primary, sans-serif);
+        /* Keep Discord's own font and sizing, with a shared Unicode fallback on text surfaces.
+           Descendants may set their own font, so cover inline mention and editor spans too. */
+        :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"],
+            [class*="userTag_"], [class*="title_"], [data-slate-editor], [class*="typing_"],
+            [class*="typingIndicator_"], [class*="placeholder_"], [class*="mention_"], .mention,
+            [class*="markup_"], [class*="messageContent_"], [class*="mentionWrapper_"],
+            [class*="textArea_"], [class*="slateTextArea_"], [class*="textAreaSlate_"]),
+        :is([data-slate-editor], [class*="typing_"], [class*="typingIndicator_"], [class*="placeholder_"],
+            [class*="mention_"], .mention, [class*="mentionWrapper_"], [class*="markup_"],
+            [class*="messageContent_"]) :where(span, strong, b, em, a):not(:is(code, pre, kbd, samp, [class*="codeBlock_"]) *) {
+            font-family: DisplayMath, var(--font-primary, sans-serif), "Noto Sans Math",
+                "Noto Sans Symbols 2", "Noto Sans Symbols", "Noto Sans", sans-serif;
+        }
+        :is([class*="markup_"], [class*="messageContent_"]) :is(code, pre, kbd, samp) {
+            font-family: var(--font-code, monospace);
         }
         html.vc-android-compact :is([role="menu"], [role="dialog"]) {
             max-width: calc(100dvw - 12px);

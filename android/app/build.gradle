@@ -5,6 +5,8 @@ plugins {
 }
 
 def apkCode = providers.gradleProperty('androidVersionCode').getOrElse('6').toInteger()
+def upstreamVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+assert upstreamVersion ==~ /\d+\.\d+\.\d+/
 
 android {
     namespace 'dev.vencord.android'
@@ -16,7 +18,7 @@ android {
         minSdk 28
         targetSdk 35
         versionCode apkCode
-        versionName "1.15.22-android.${apkCode}"
+        versionName "${upstreamVersion}-android.${apkCode}"
         testInstrumentationRunner 'dev.vencord.android.test.UpdateInstrumentation'
     }
 

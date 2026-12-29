@@ -21,7 +21,7 @@ port.onmessage = ({ data }) => {
     pending.get(id)?.(ok === true, value ?? null);
 };
 
-function request(action: "read" | "write" | "open" | "save" | "notice" | "copy", key: string, value?: string) {
+function request(action: "read" | "write" | "open" | "save" | "notice" | "copy" | "control", key: string, value?: string) {
     return new Promise<string | null>((resolve, reject) => {
         const id = ++sequence;
         const timer = setTimeout(() => {
@@ -78,4 +78,9 @@ export async function downloadVoice(src: string) {
     const response = await fetch(url, { credentials: "omit", redirect: "error" });
     if (!response.ok || Number(response.headers.get("Content-Length")) > 4194304) throw new Error("Download failed");
     await exportFile(new File([await response.blob()], "voice-message.ogg"));
+}
+
+/** Native actions are allowlisted by the foreground Activity. */
+export function androidControl(action: "info" | "updates" | "services" | "reload") {
+    return request("control", action);
 }
