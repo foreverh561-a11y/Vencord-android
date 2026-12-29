@@ -86,14 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         .vc-chatbar-button [role="button"] { touch-action: manipulation; }
         .vc-android-held [class*="buttons_"] { opacity: 1; visibility: visible; }
-        .vc-android-send {
-            display: inline-flex; align-items: center; justify-content: center;
-            flex: 0 0 40px; width: 40px; height: 40px;
-            border: 0; border-radius: 50%; color: white; background: #5865f2;
-            margin-inline: 4px; align-self: center; cursor: pointer; touch-action: manipulation;
-        }
-        .vc-android-send[hidden] { display: none !important; }
-        .vc-android-send:focus-visible, .vc-android-nav:focus-visible {
+        .vc-android-nav:focus-visible {
             outline: 2px solid white; outline-offset: 2px;
         }
         .vc-android-nav {
@@ -220,10 +213,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 justify-content: flex-start !important; touch-action: pan-x;
             }
             .vc-android-narrow [data-vc-compose-actions] > * { flex-shrink: 0 !important; }
-            .vc-android-narrow [data-vc-compose-actions] :is(button[type="submit"], .vc-android-send) {
-                position: sticky; right: 0; z-index: 2;
-                margin-inline-start: auto; background-color: var(--background-surface-high, #25252b);
-            }
             .vc-android-narrow [data-slate-editor] { min-width: 0 !important; font-size: max(16px, 1em); overflow-wrap: anywhere; }
             .vc-android-narrow [class*="chatContent_"] { width: 100% !important; max-width: 100% !important; }
             .vc-android-narrow [data-vc-content] [class*="membersWrap_"] { display: none !important; }
@@ -332,49 +321,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 actions.dataset.vcComposeActions = "";
             }
         }
-        let button = row.querySelector(".vc-android-send[data-vc-fallback]");
-        const nativeSend = form.querySelector('button[type="submit"]:not([data-vc-fallback]),[role="button"][aria-label="Send Message"]:not([data-vc-fallback]),button[aria-label="Send Message"]:not([data-vc-fallback]),button[aria-label="Send message"]:not([data-vc-fallback])');
-        if (nativeSend) {
-            if (button) button.remove();
-            // Discord owns the layout and click handler of its native button.
-            return;
-        }
-        // Preserve Discord's Slate composer and existing Enter submission path.
-        // If a future Discord version rejects synthetic keyboard events this
-        // fallback must be replaced with the native submit control.
-        if (!button) {
-            button = document.createElement("button");
-            button.type = "button";
-            button.className = "vc-android-send";
-            button.dataset.vcFallback = "true";
-            button.setAttribute("aria-label", "Send message");
-            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-            svg.setAttribute("viewBox", "0 0 24 24");
-            svg.setAttribute("width", "24");
-            svg.setAttribute("height", "24");
-            svg.setAttribute("aria-hidden", "true");
-            const path = document.createElementNS(svg.namespaceURI, "path");
-            path.setAttribute("fill", "currentColor");
-            path.setAttribute("d", "M3 3l19 9-19 9 3-8 9-1-9-1z");
-            svg.append(path);
-            button.append(svg);
-            button.addEventListener("pointerdown", e => e.preventDefault());
-            button.addEventListener("click", () => {
-                const current = form.querySelector('[contenteditable="true"][role="textbox"][data-slate-editor="true"]');
-                if (!current || !current.textContent?.trim() || current.getAttribute("aria-disabled") === "true") return;
-                closeNavigation();
-                current.focus({ preventScroll: true });
-                current.dispatchEvent(new KeyboardEvent("keydown", {
-                    key: "Enter", code: "Enter", keyCode: 13, which: 13,
-                    bubbles: true, cancelable: true, composed: true
-                }));
-            });
-            row.append(button);
-        }
-        if (button.type === "button") {
-            const hasText = Boolean(editor.textContent?.trim());
-            if (button.hidden === hasText) button.hidden = !hasText;
-        }
+        // Discord's own accessibility preference now controls its send button.
+        // Do not synthesize Enter or inject a second send control.
     }
     function schedule() {
         if (scheduled) return;
