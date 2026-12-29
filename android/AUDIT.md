@@ -1,6 +1,6 @@
 # Android plugin audit
 
-All 188 stock definitions including core and API modules. Fully compatible requires end-to-end device verification. None are certified at that level. Partially compatible indicates limited functionality or fixture evidence. Untested entries are bundled, with areas for review inferred from source references. Unsupported modules are excluded with their build policy reason. Regenerate with `node scripts/androidAudit.mjs`.
+All 189 stock definitions including core and API modules. Fully compatible requires end-to-end device verification. None are certified at that level. Partially compatible indicates limited functionality or fixture evidence. Untested entries are bundled, with areas for review inferred from source references. Unsupported modules are excluded with their build policy reason. Regenerate with `node scripts/androidAudit.mjs`.
 
 | Plugin and source | Status | Evidence or remaining checks |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ All 188 stock definitions including core and API modules. Fully compatible requi
 | [AlwaysExpandRoles](../src/plugins/alwaysExpandRoles) | Partially compatible | Activation and patch registration tested after reload. Live profile behavior pending. |
 | [AlwaysTrust](../src/plugins/alwaysTrust) | Unsupported | The Android build keeps Discord's link and download warnings. |
 | [AnonymiseFileNames](../src/plugins/anonymiseFileNames) | Untested | Needs Android verification of live Webpack patch. |
-| [AutoDNDWhilePlaying](../src/plugins/autoDndWhilePlaying.discordDesktop) | Unsupported | Requires Discord Desktop. |
+| [AutoDNDWhilePlaying](../src/plugins/autoDndWhilePlaying.desktop) | Unsupported | Requires Electron or Vesktop. |
 | [BadgeAPI](../src/plugins/_api/badges) | Untested | Needs Android verification of context menu, modal geometry, desktop API branch, network and CSP, live Webpack patch. |
 | [BetterFolders](../src/plugins/betterFolders) | Untested | Needs Android verification of live Webpack patch. |
 | [BetterGifAltText](../src/plugins/betterGifAltText) | Untested | Needs Android verification of live Webpack patch. |
@@ -23,6 +23,7 @@ All 188 stock definitions including core and API modules. Fully compatible requi
 | [BetterUploadButton](../src/plugins/betterUploadButton) | Untested | Needs Android verification of context menu, live Webpack patch. |
 | [BetterYouTubeEmbeds](../src/plugins/betterYoutubeEmbeds.desktop) | Unsupported | Requires Electron or Vesktop. |
 | [BiggerStreamPreview](../src/plugins/biggerStreamPreview) | Untested | Needs Android verification of context menu. |
+| [BlockPhoenix](../src/plugins/_core/blockPhoenix.discordDesktop.tsx) | Unsupported | Requires Discord Desktop. |
 | [BlurNSFW](../src/plugins/blurNsfw) | Untested | Needs Android verification of hover or tooltip, live Webpack patch. |
 | [CallTimer](../src/plugins/callTimer) | Untested | Needs Android verification of live Webpack patch. |
 | [CharacterCounter](../src/plugins/characterCounter) | Untested | Needs Android verification of live Webpack patch. |

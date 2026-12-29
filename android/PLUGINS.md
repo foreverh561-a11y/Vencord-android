@@ -20,9 +20,10 @@ The following list is checked against plugin discovery by `node --test scripts/b
 | Plugin | Android limitation |
 | --- | --- |
 | AlwaysTrust | The Android build keeps Discord's link and download warnings. |
-| AutoDNDWhilePlaying | Requires Discord Desktop. |
+| AutoDNDWhilePlaying | Requires Electron or Vesktop. |
 | BetterSessions | The Android build skips device session tracking. |
 | BetterYouTubeEmbeds | Requires Electron or Vesktop. |
+| BlockPhoenix | Requires Discord Desktop. |
 | ConsoleShortcuts | WebView debugging and console helpers are disabled. |
 | Decor | Requires third-party authorization and token storage. |
 | DevCompanion | Developer tools are disabled in the APK. |
