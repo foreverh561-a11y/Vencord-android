@@ -425,6 +425,83 @@ try {
     await page.evaluate(() => Vencord.resizeDesktop(420));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await verifyTypingLayout(), "draft IME test");
+    // V12: nested chat/page names must never steal the outer page's layout
+    // marker. Model a real flex chat with a header, scrollable message list
+    // and bottom composer instead of checking only the editor's width.
+    await resize(420, 320);
+    await page.evaluate(() => {
+        const outer = document.querySelector(".page_test");
+        const style = document.createElement("style");
+        style.id = "nested-chat-test-style";
+        style.textContent = `
+            .page_test, .pendingPage { display: flex; flex-direction: column; min-height: 0; }
+            .chat_nested { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+            .chatContent_nested { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+            #test-chat-header { flex: 0 0 42px; }
+            #test-message-history { flex: 1 1 0; min-height: 0; overflow: auto; }
+            .chatContent_nested form { flex: 0 0 auto; }
+        `;
+        document.head.append(style);
+        const chat = document.createElement("div");
+        chat.className = "chat_nested";
+        chat.innerHTML = '<header id="test-chat-header">Channel</header><div class="chatContent_nested"><div id="test-message-history">Messages remain visible</div></div>';
+        const inner = chat.querySelector(".chatContent_nested");
+        const form = outer.querySelector("form");
+        // The username fixture belongs in the message list, not above the
+        // header; otherwise its line box would invalidate the geometry check.
+        chat.querySelector("#test-message-history").append(outer.querySelector(".username_test"));
+        outer.append(chat);
+        inner.append(form);
+        outer.className = "pendingPage";
+        form.querySelector("[data-slate-editor]").focus();
+    });
+    await page.keyboard.press("End");
+    await page.keyboard.type(" again");
+    const checkHistory = async () => {
+        const state = await page.evaluate(() => {
+            const outer = document.querySelector(".pendingPage, .page_test");
+            const rect = sel => document.querySelector(sel).getBoundingClientRect();
+            const header = rect("#test-chat-header"), history = rect("#test-message-history");
+            const composer = rect(".chatContent_nested form"), title = rect(".bar_test");
+            return {
+                markedOuter: outer.hasAttribute("data-vc-content"),
+                nestedMarked: !!outer.querySelector("[data-vc-content]"),
+                singleMarker: document.querySelectorAll("[data-vc-content]").length === 1,
+                navClosed: !document.documentElement.classList.contains("vc-android-nav-open"),
+                sidebarHidden: getComputedStyle(document.querySelector(".sidebar_test")).display === "none",
+                headerAtTop: header.top >= title.bottom - 1 && header.top <= title.bottom + 10,
+                historyVisible: history.height > 35 && history.top >= header.bottom - 1,
+                composerAtBottom: composer.top >= history.bottom - 1 && composer.bottom <= visualViewport.height + 1,
+                header: header.toJSON(), history: history.toJSON(), composer: composer.toJSON()
+            };
+        });
+        assert.ok(state.markedOuter && !state.nestedMarked && state.singleMarker && state.navClosed
+            && state.sidebarHidden && state.headerAtTop && state.historyVisible && state.composerAtBottom, JSON.stringify(state));
+    };
+    await checkHistory();
+    // Also cover Discord's direct-grid shell variant, and reparenting the
+    // existing sidebar without replacing it. Old area markers must be removed.
+    await page.evaluate(() => {
+        const base = document.querySelector(".base_test"), area = document.querySelector(".content_test");
+        base.append(...area.children);
+        area.remove();
+        document.querySelector(".pendingPage").querySelector("[data-slate-editor]").focus();
+    });
+    await page.waitForFunction(() => document.querySelector(".base_test").hasAttribute("data-vc-area"));
+    await checkHistory();
+    await page.evaluate(() => {
+        const base = document.querySelector(".base_test");
+        const area = document.createElement("div");
+        area.className = "content_test";
+        const outer = document.querySelector(".pendingPage");
+        area.append(document.querySelector(".sidebar_test"), outer);
+        base.append(area);
+        outer.className = "page_test";
+        outer.append(outer.querySelector("form"));
+        outer.querySelector(".chat_nested").remove();
+        document.getElementById("nested-chat-test-style").remove();
+    });
+    await page.waitForSelector(".content_test[data-vc-area]");
     await resize(420, 640);
     await page.evaluate(() => {
         const editor = document.querySelector("[data-slate-editor]");

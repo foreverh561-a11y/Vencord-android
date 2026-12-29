@@ -133,8 +133,17 @@ document.addEventListener("DOMContentLoaded", () => {
             .vc-android-compact [data-vc-base][data-vc-area] {
                 grid-template-columns: [start] 0px [guildsEnd] 0px [channelsEnd] minmax(0, 1fr) [end] !important;
             }
-            .vc-android-compact [data-vc-content] {
-                grid-column: 1 / -1 !important; width: 100% !important; max-width: 100% !important;
+            /* Only the outer page branch participates in the shell layout.
+               Never give a nested chat wrapper grid/flex placement. Reserve
+               the title bar and all remaining height in direct-grid layouts. */
+            .vc-android-compact [data-vc-base] > [data-vc-area],
+            .vc-android-compact [data-vc-base][data-vc-area] > [data-vc-content] {
+                grid-row: 2 / -1 !important;
+                grid-column: 1 / -1 !important;
+            }
+            .vc-android-compact [data-vc-area] > [data-vc-content] {
+                width: 100% !important; max-width: 100% !important;
+                min-height: 0 !important; min-width: 0 !important;
             }
             .vc-android-compact [data-vc-base] > :is([class^="bar_"], [class*=" bar_"]) {
                 margin-inline-start: var(--vc-android-header);
@@ -194,7 +203,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             html.vc-android-compact:not(.vc-android-nav-open) :is([data-vc-sidebar], [data-vc-detached-rail]),
             .vc-android-compact [data-vc-members] { display: none !important; }
-            .vc-android-compact [data-vc-content] { min-width: 0 !important; min-height: 0 !important; flex: 1 1 0 !important; }
+            .vc-android-compact [data-vc-area] > [data-vc-content] { flex: 1 1 0 !important; }
+            .vc-android-compact [data-vc-content] :is([class^="chat_"], [class*=" chat_"], [class^="chatContent_"], [class*=" chatContent_"]) {
+                min-height: 0 !important; min-width: 0 !important;
+            }
             .vc-android-compact [data-vc-content] [class*="chatContent_"] { min-width: 0; }
             /* Use a full-width editor and a separate scrollable actions row.
                Keep every original Discord/plugin action rather than hiding it. */
@@ -237,7 +249,20 @@ document.addEventListener("DOMContentLoaded", () => {
     let scheduled = false;
     let activeSidebar;
     let activePage;
+    let activeArea;
+    let activeBase;
+    let activeRail;
+    let activeMembers;
     let currentRoute = location.pathname;
+
+    // The content marker belongs on the direct child of the sidebar's layout
+    // area. A nested page/chat can share a Discord class prefix, particularly
+    // during a React render or a composer remount.
+    function directBranch(area, node) {
+        if (!node || node === area || !area.contains(node)) return null;
+        while (node.parentElement !== area) node = node.parentElement;
+        return node;
+    }
 
     function refreshNavigation() {
         // The Friends and server home pages have no chat component. Use Discord's
@@ -246,31 +271,49 @@ document.addEventListener("DOMContentLoaded", () => {
             const base = sidebar.closest(byPrefix("base"));
             if (!base) continue;
             const area = sidebar.parentElement;
-            // During Slate edits Discord can replace or temporarily rename its page
-            // wrapper. Prefer the currently focused chat over a generic first match.
-            const focused = document.activeElement?.closest?.(composerSelector);
-            let page = focused?.closest(byPrefix("page")) ?? focused?.closest(byPrefix("chat"));
-            if (!page || !base.contains(page) || sidebar.contains(page))
-                page = base.querySelector(byPrefix("page")) ?? base.querySelector(byPrefix("chat"));
-            if (!page && activePage?.isConnected && base.contains(activePage))
-                page = activePage;
-            if (!page || sidebar.contains(page) || page.contains(sidebar)) continue;
             const rail = sidebar.querySelector(byPrefix("guilds")) ?? area.querySelector(byPrefix("guilds"));
             if (!rail && !sidebar.querySelector(byPrefix("sidebarList"))) continue;
-
-            if (activeSidebar && activeSidebar !== sidebar) {
-                for (const node of document.querySelectorAll("[data-vc-base], [data-vc-area], [data-vc-content], [data-vc-sidebar], [data-vc-detached-rail], [data-vc-members]"))
-                    for (const name of ["data-vc-base", "data-vc-area", "data-vc-content", "data-vc-sidebar", "data-vc-detached-rail", "data-vc-members"]) node.removeAttribute(name);
-                closeNavigation();
+            const valid = node => node?.parentElement === area && node !== sidebar
+                && !node.contains(sidebar) && !(rail && node.contains(rail))
+                && node !== backdrop && node !== nav;
+            const focused = document.activeElement?.closest?.(composerSelector);
+            // Focus identifies the chat, but its outer sibling determines placement.
+            // Ignore focus inside menus and preserve the stable outer page through
+            // temporary class changes or loss of focus during IME composition.
+            let page = directBranch(area, focused);
+            if (!valid(page)) {
+                const candidates = [...area.querySelectorAll(byPrefix("page") + "," + byPrefix("chat"))]
+                    .map(node => directBranch(area, node)).filter(valid);
+                page = valid(activePage) && (candidates.includes(activePage) || !candidates.length)
+                    ? activePage : candidates[0];
             }
-            if (activePage && activePage !== page) activePage.removeAttribute("data-vc-content");
+            if (!valid(page)) continue;
+
+            if (activeSidebar !== sidebar || activeArea !== area || activeBase !== base || activePage !== page) {
+                // Remove stale markers even if only the area or page changed.
+                // A cloned subtree can copy data attributes from its old shell.
+                for (const [selector, keep] of [
+                    ["data-vc-base", base], ["data-vc-area", area], ["data-vc-content", page],
+                    ["data-vc-sidebar", sidebar], ["data-vc-detached-rail", rail]
+                ]) {
+                    for (const node of document.querySelectorAll("[" + selector + "]"))
+                        if (node !== keep) node.removeAttribute(selector);
+                }
+                if (activeSidebar && (activeSidebar !== sidebar || activeArea !== area || activeBase !== base || activePage !== page)) closeNavigation();
+            }
             activeSidebar = sidebar;
             activePage = page;
+            activeArea = area;
+            activeBase = base;
             base.dataset.vcBase = "";
             area.dataset.vcArea = "";
             page.dataset.vcContent = "";
             const members = page.querySelector(byPrefix("membersWrap"));
+            if (activeMembers !== members) activeMembers?.removeAttribute("data-vc-members");
+            activeMembers = members;
             if (members) members.dataset.vcMembers = "";
+            if (activeRail !== rail) activeRail?.removeAttribute("data-vc-detached-rail");
+            activeRail = rail;
             sidebar.dataset.vcSidebar = rail && !sidebar.contains(rail) ? "split" : "grid";
             rail?.toggleAttribute("data-vc-detached-rail", sidebar.dataset.vcSidebar === "split");
             if (nav.parentElement !== base) base.append(nav);
@@ -375,6 +418,16 @@ document.addEventListener("DOMContentLoaded", () => {
     // Ignore chat traffic, presence updates and animated text outside the composer.
     new MutationObserver(records => {
         for (const record of records) {
+            if (record.type === "attributes") {
+                // Discord can rename an existing layout wrapper without
+                // inserting/removing any DOM nodes. Ignore chat text/animation.
+                const node = record.target;
+                if (compactWindow && node !== root &&
+                    (node === activeBase || node === activeArea || node === activePage ||
+                        node === activeSidebar || node.parentElement === activeArea ||
+                        node.matches?.(byPrefix("sidebar") + "," + byPrefix("page")))) return schedule();
+                continue;
+            }
             const form = record.target.closest?.("form");
             if (form) {
                 const editor = form.querySelector(composerSelector);
@@ -391,7 +444,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))) return schedule();
             }
         }
-    }).observe(root, { childList: true, subtree: true });
+    }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     // Native also supplies the exact WebView width after navigation. This
     // initial value avoids a shrunken desktop viewport during startup.
     resizeDesktop(window.innerWidth);
