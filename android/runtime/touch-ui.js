@@ -358,7 +358,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     document.addEventListener("click", e => {
         if (!root.classList.contains("vc-android-nav-open") || !(e.target instanceof Element)) return;
-        if (e.target.closest(composerSelector) || e.target.closest('form [data-vc-compose-actions]')) {
+        if (e.target.closest(composerSelector) || e.target.closest("form [data-vc-compose-actions]")) {
             closeNavigation();
             return;
         }
