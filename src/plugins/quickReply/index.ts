@@ -26,6 +26,8 @@ import { Message } from "@vencord/discord-types";
 import { MessageFlags } from "@vencord/discord-types/enums";
 import { ChannelStore, ComponentDispatch, FluxDispatcher as Dispatcher, MessageActions, MessageStore, MessageTypeSets, PermissionsBits, PermissionStore, RelationshipStore, SelectedChannelStore, UserStore } from "@webpack/common";
 
+import { makeAndroidQuickReplyButton } from "./AndroidButton";
+
 let currentlyReplyingId: string | null = null;
 let currentlyEditingId: string | null = null;
 
@@ -62,6 +64,7 @@ export default definePlugin({
     description: "Reply to (ctrl + up/down) and edit (ctrl + shift + up/down) messages via keybinds",
     tags: ["Chat", "Shortcuts"],
     settings,
+    chatBarButton: IS_ANDROID ? makeAndroidQuickReplyButton(nextReply, nextEdit) : undefined,
 
     start() {
         document.addEventListener("keydown", onKeydown);
@@ -184,6 +187,7 @@ function shouldMention(message: Message) {
 // handle next/prev reply
 function nextReply(isUp: boolean) {
     const currChannel = ChannelStore.getChannel(SelectedChannelStore.getChannelId());
+    if (!currChannel) return;
     if (currChannel.guild_id && !PermissionStore.can(PermissionsBits.SEND_MESSAGES, currChannel)) return;
 
     const message = getNextMessage(isUp, true);
@@ -214,6 +218,7 @@ function nextReply(isUp: boolean) {
 // handle next/prev edit
 function nextEdit(isUp: boolean) {
     const currChannel = ChannelStore.getChannel(SelectedChannelStore.getChannelId());
+    if (!currChannel) return;
     if (currChannel.guild_id && !PermissionStore.can(PermissionsBits.SEND_MESSAGES, currChannel)) return;
     const message = getNextMessage(isUp, false);
 

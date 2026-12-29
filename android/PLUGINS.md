@@ -4,6 +4,10 @@ This APK runs the upstream Vencord plugin manager against Discord Web in Android
 
 Open **User Settings → Vencord → Plugins**. Search for an excluded name to see the reason when no installed plugin matches. The original plugin controls, settings and restart behavior apply. As a basic test, enable **CharacterCounter**, revisit a chat and type a draft. Check that the count changes and that the setting survives restarting the app.
 
+## Android compatibility in the plugin manager
+
+Open the plugin type filter to see partially tested, input-limited, unverified or unavailable plugins. Cards and details identify the evidence or limitation. No plugin is certified fully compatible without device verification. QuickReply adds a touch-accessible reply/edit menu when enabled. Its existing keyboard shortcuts remain available. Search is not auto-focused on Android to avoid opening the keyboard unexpectedly.
+
 ## Limits of bundled plugins
 
 - **VoiceMessages** uses the web recorder. It needs permission to access the microphone and a WebView with Opus recording support.

@@ -8,11 +8,13 @@ import { NoticeColors, showNotice } from "@api/Notices";
 import { hasAnyVisibleSettings, isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
 import { CogWheel, InfoIcon } from "@components/Icons";
+import { Paragraph } from "@components/Paragraph";
 import { AddonCard } from "@components/settings/AddonCard";
 import { Plugin } from "@utils/types";
 import { React, showToast } from "@webpack/common";
 
 import { cl, logger } from ".";
+import { androidPluginSupport } from "./androidSupport";
 import { openPluginModal } from "./PluginModal";
 
 interface PluginCardProps extends React.HTMLProps<HTMLDivElement> {
@@ -83,6 +85,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         <AddonCard
             name={plugin.name}
             description={plugin.description}
+            footer={IS_ANDROID && <Paragraph>Android: {androidPluginSupport(plugin.name).label}</Paragraph>}
             isNew={isNew}
             enabled={isEnabled()}
             setEnabled={toggleEnabled}

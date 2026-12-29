@@ -125,7 +125,7 @@ All 189 stock definitions including core and API modules. Fully compatible requi
 | [PlatformIndicators](../src/plugins/platformIndicators) | Untested | Needs Android verification of hover or tooltip, live Webpack patch. |
 | [PreviewMessage](../src/plugins/previewMessage) | Untested | Needs Android verification of plugin behavior in a live session. |
 | [QuickMention](../src/plugins/quickMention) | Untested | Needs Android verification of plugin behavior in a live session. |
-| [QuickReply](../src/plugins/quickReply) | Untested | Needs Android verification of keyboard. |
+| [QuickReply](../src/plugins/quickReply) | Untested | Android touch controls added; live reply/edit and keyboard behavior pending. |
 | [ReactErrorDecoder](../src/plugins/reactErrorDecoder) | Untested | Needs Android verification of network and CSP, live Webpack patch. |
 | [ReadAllNotificationsButton](../src/plugins/readAllNotificationsButton) | Untested | Needs Android verification of hover or tooltip. |
 | [RelationshipNotifier](../src/plugins/relationshipNotifier) | Untested | Needs Android verification of notifications, live Webpack patch. |

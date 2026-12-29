@@ -42,7 +42,7 @@ for (const folder of ["_core", "_api", ""]) {
         const source = (await Promise.all(files.map(f => readFile(f, "utf8")))).join("\n");
         const areas = risks.filter(([pattern]) => pattern.test(source)).map(([, area]) => area);
         const status = excluded ? "Unsupported" : tests.has(name) ? "Partially compatible" : "Untested";
-        const reason = excluded || tests.get(name) || "Needs Android verification of " + (areas.join(", ") || "plugin behavior in a live session") + ".";
+        const reason = excluded || tests.get(name) || (name === "QuickReply" ? "Android touch controls added; live reply/edit and keyboard behavior pending." : "Needs Android verification of " + (areas.join(", ") || "plugin behavior in a live session") + ".");
         rows.push(`| [${name}](../${path}) | ${status} | ${reason} |`);
     }
 }

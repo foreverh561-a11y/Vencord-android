@@ -139,6 +139,17 @@ try {
     assert.ok(startup.tabs.includes("vencord_android"));
     assert.ok(!startup.tabs.includes("vencord_cloud"));
     assert.equal(await page.evaluate(() => Vencord.openPlugins()), false);
+    assert.equal(await page.evaluate(() => Vencord.androidStartupState()), "plugins");
+    assert.equal(await page.evaluate(() => {
+        const field = document.createElement("input");
+        field.type = "password";
+        document.body.append(field);
+        const state = Vencord.androidStartupState();
+        field.remove();
+        return state;
+    }), "auth");
+    assert.deepEqual(await page.evaluate(() => ["VoiceMessages", "QuickReply", "MessageLogger"].map(name => Vencord.androidPluginSupport(name).kind)), ["partial", "input", "untested"]);
+    assert.equal(await page.evaluate(() => !!Vencord.Plugins.plugins.QuickReply.chatBarButton), true);
     assert.ok(startup.css > 0);
     assert.equal(startup.enabled, false);
 
@@ -239,10 +250,14 @@ try {
         const probe = document.createElement("div");
         probe.innerHTML = '<div class="typing_test"><strong>ℬ𝓑</strong></div><span class="mention">ℬ𝓑</span><div class="placeholder_test">ℬ𝓑</div><div class="markup_test"><span>ℬ𝓑</span><code>code</code></div><div data-slate-editor><span>ℬ𝓑</span></div>';
         document.body.append(probe);
-        const selectors = [".typing_test strong", ".mention", ".placeholder_test", ".markup_test span", "[data-slate-editor] span"];
+        // Discord's autocomplete and typing status can contain independently
+        // styled, deeply nested text rather than username_ elements.
+        probe.insertAdjacentHTML("beforeend", '<div class="autocomplete_test"><div role="listbox"><div role="option"><div class="text_test" style="font-family: Arial"><span id="autocomplete-name" style="font-family: Arial; font-weight: 700">ℬ𝓑</span></div></div></div></div><div class="typingText_test"><div><strong id="typing-name" style="font-family: Arial">ℬ𝓑</strong> is typing</div></div><div role="status"><span id="status-name" style="font-family: Arial">ℬ𝓑</span> is typing</div><div role="tooltip"><span id="tooltip-name" style="font-family: Arial">ℬ𝓑</span></div><div class="markup_test"><code><span id="code-name" style="font-family: monospace">ℬ𝓑</span></code></div>');
+        const selectors = [".typing_test strong", ".mention", ".placeholder_test", ".markup_test span", "[data-slate-editor] span", "#autocomplete-name", "#typing-name", "#status-name", "#tooltip-name"];
         const ok = fonts.length && getComputedStyle(document.querySelector(".username_test")).fontFamily.includes("DisplayMath")
             && selectors.every(selector => getComputedStyle(probe.querySelector(selector)).fontFamily.includes("DisplayMath"))
-            && !getComputedStyle(probe.querySelector("code")).fontFamily.includes("DisplayMath");
+            && !getComputedStyle(probe.querySelector("code")).fontFamily.includes("DisplayMath")
+            && !getComputedStyle(probe.querySelector("#code-name")).fontFamily.includes("DisplayMath");
         probe.remove();
         return !!ok;
     }), true);
@@ -331,6 +346,62 @@ try {
     await page.click(".vc-android-nav");
     await page.evaluate(() => document.querySelector("[data-slate-editor]").focus());
     assert.equal(await page.$(".vc-android-nav-open"), null);
+    // Reproduce the reported Android floating-window sequence: keyboard opens,
+    // then the first typed character causes a React layout mutation.
+    await resize(420, 300);
+    const verifyTypingLayout = async () => {
+        const state = await page.evaluate(() => {
+            const editor = document.querySelector("[data-slate-editor]");
+            const sidebar = document.querySelector(".sidebar_test");
+            const root = document.documentElement;
+            return {
+                compact: root.classList.contains("vc-android-compact"),
+                open: root.classList.contains("vc-android-nav-open"),
+                sidebar: getComputedStyle(sidebar).display,
+                rail: document.querySelector(".guilds_test").getBoundingClientRect().width,
+                width: editor.getBoundingClientRect().width,
+                viewport: visualViewport.width,
+                focused: document.activeElement === editor,
+                draft: editor.textContent
+            };
+        });
+        assert.ok(state.compact && !state.open && state.sidebar === "none" && state.rail === 0
+            && state.width >= state.viewport * .6 && state.focused, JSON.stringify(state));
+        return state.draft;
+    };
+    await page.focus("[data-slate-editor]");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" IME");
+    assert.equal(await verifyTypingLayout(), "draft IME");
+    // Discord may temporarily remove the identifying class from the page on
+    // the first keystroke. This used to drop compact mode entirely.
+    await page.evaluate(() => {
+        document.querySelector(".page_test").className = "pendingPage";
+        window.dispatchEvent(new Event("resize"));
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await verifyTypingLayout(), "draft IME");
+    await page.evaluate(() => {
+        document.querySelector(".pendingPage").className = "page_test";
+        const sidebar = document.querySelector(".sidebar_test");
+        const replacement = sidebar.cloneNode(true);
+        replacement.removeAttribute("data-vc-sidebar");
+        sidebar.replaceWith(replacement);
+    });
+    await page.keyboard.type(" test");
+    assert.equal(await verifyTypingLayout(), "draft IME test");
+    // A temporarily mismatched CSS viewport width must not override the native
+    // compact decision. This is a separate regression from DOM replacement.
+    await page.setViewport({ width: 1100, height: 300, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await page.evaluate(() => Vencord.resizeDesktop(420));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await verifyTypingLayout(), "draft IME test");
+    await resize(420, 640);
+    await page.evaluate(() => {
+        const editor = document.querySelector("[data-slate-editor]");
+        editor.textContent = "draft";
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    });
     await resize(860, 520);
     assert.equal(await page.$(".vc-android-nav-open"), null);
     await resize(1280, 720);
