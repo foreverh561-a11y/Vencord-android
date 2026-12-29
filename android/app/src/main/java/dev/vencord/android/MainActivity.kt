@@ -99,8 +99,7 @@ class MainActivity : Activity() {
     // Android Back at the root is a recovery entry point even if Webpack cannot load.
     private fun showRecovery() {
         if (isFinishing || isDestroyed || recovery?.isShowing == true) return
-        recovery = AlertDialog.Builder(this).setTitle(R.string.app_name)
-            .setMessage(getString(status))
+        recovery = AlertDialog.Builder(this).setTitle(getString(R.string.app_name) + "\n" + getString(status))
             .setItems(arrayOf("Reload Discord", "Check for updates", "Android settings", "Exit")) { _, which ->
                 when (which) {
                     0 -> reloadDiscord()
