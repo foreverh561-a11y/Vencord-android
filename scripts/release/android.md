@@ -1,8 +1,8 @@
-Vencord Android 14 — compact chat history layout
+Vencord Android 15 — live chat structure compatibility and diagnostics
 
-• Fix the remaining floating-window issue where the application title is correct but the channel/DM header and composer sit at the bottom with a blank history.
-• Give the identified main chat its own bounded vertical layout, keep horizontal content panels separate, and allocate remaining height to the original message history.
-• Preserve Discord's virtualized message list, native send button, drafts, navigation and fullscreen layout.
-• Add regression coverage for collapsed desktop grid/subgrid tracks, nonzero scrollable history, nested body wrappers and keyboard height changes.
+• Recognize the main chat by its actual message list, not only the optional messagesWrapper CSS class.
+• Handle generic channel-header sections and nested message/composer wrappers.
+• Add a local floating-window layout report under Vencord Settings > Android. The report contains only geometry, layout properties and allowlisted structural flags; no messages, account IDs, URLs, tokens or automatic uploads.
+• Retain the native message list, composer, fullscreen behavior and permanent signing certificate.
 
-Physical-device confirmation remains necessary. Uses the same permanent signing certificate.
+The live Honor floating-window issue has not yet been confirmed resolved. Use the layout report if the problem persists.

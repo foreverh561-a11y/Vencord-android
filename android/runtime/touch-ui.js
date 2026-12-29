@@ -7,6 +7,13 @@
 let compactWindow = false;
 let scheduleLayout;
 let nav;
+let lastLayoutReport;
+let lastProblemReport;
+
+// On-device geometry only. Never collect text, IDs, URLs or credentials.
+export function androidLayoutReport() {
+    return JSON.stringify(lastProblemReport ?? lastLayoutReport ?? { status: "No compact chat captured yet" }, null, 2);
+}
 
 // Keep the desktop layout while giving Discord a usable minimum canvas in a floating window.
 export function resizeDesktop(width) {
@@ -324,6 +331,80 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const chatMarkers = new Map();
+    const historySelector = '[data-list-id="chat-messages"],[id^="chat-messages-"],[role="log"]';
+    function findHistory(column) {
+        return column.querySelector(byPrefix("messagesWrapper")) ?? column.querySelector(historySelector);
+    }
+
+    let reportTime = -Infinity;
+    let reportQueued = false;
+    function captureLayout(page) {
+        if (reportQueued || performance.now() - reportTime < 400) return;
+        reportQueued = true;
+        requestAnimationFrame(() => {
+            reportQueued = false;
+            if (!compactWindow || !page.isConnected || !page.matches("[data-vc-content]")) return;
+            const column = page.matches(byPrefix("chatContent")) ? page : page.querySelector(byPrefix("chatContent"));
+            if (!column) return;
+            reportTime = performance.now();
+            const history = findHistory(column);
+            const round = n => Math.round(n);
+            const allowed = ["base", "bar", "content", "page", "chat", "chatContent", "messagesWrapper", "scroller", "scrollerBase", "scrollerInner", "title", "subtitleContainer", "container", "form", "sidebar", "channelBottomBarArea"];
+            const describe = node => {
+                if (!node) return null;
+                const rect = node.getBoundingClientRect(), css = getComputedStyle(node);
+                return {
+                    tag: node.tagName,
+                    kinds: allowed.filter(name => node.matches(byPrefix(name))),
+                    markers: ["base", "area", "content", "sidebar", "chat-path", "chat-root", "chat-head", "chat-body", "chat-column", "chat-history", "chat-compose"].filter(name => node.hasAttribute("data-vc-" + name)),
+                    box: [rect.x, rect.y, rect.width, rect.height].map(round),
+                    client: [node.clientWidth, node.clientHeight],
+                    display: css.display,
+                    position: css.position,
+                    flexDirection: css.flexDirection,
+                    overflowY: css.overflowY,
+                    rows: [...css.gridTemplateRows.matchAll(/-?\d+(?:\.\d+)?px/g)].map(match => round(parseFloat(match[0]))),
+                    align: css.alignItems,
+                    justify: css.justifyContent
+                };
+            };
+            const chain = node => {
+                const result = [];
+                while (node && result.length < 15) {
+                    result.push(describe(node));
+                    if (node === activeBase) break;
+                    node = node.parentElement;
+                }
+                return result;
+            };
+            const editor = column.querySelector(composerSelector);
+            const chat = column.closest(byPrefix("chat"));
+            const markedHead = page.querySelector("[data-vc-chat-head]");
+            const markedHistory = page.querySelector("[data-vc-chat-history]");
+            const report = {
+                schema: 1,
+                viewport: [window.innerWidth, window.innerHeight, visualViewport?.width ?? 0, visualViewport?.height ?? 0].map(round),
+                compact: root.classList.contains("vc-android-compact"),
+                drawerOpen: root.classList.contains("vc-android-nav-open"),
+                historyDetected: !!history,
+                page: describe(page),
+                sidebar: describe(activeSidebar),
+                chat: describe(chat),
+                header: describe(markedHead),
+                history: describe(markedHistory),
+                columnChain: chain(column),
+                historyChain: chain(history),
+                editorChain: chain(editor),
+                chatChildren: chat ? [...chat.children].slice(0, 12).map(describe) : [],
+                baseChildren: activeBase ? [...activeBase.children].slice(0, 12).map(describe) : []
+            };
+            lastLayoutReport = report;
+            if (!markedHead || !markedHistory ||
+                markedHead.getBoundingClientRect().top - page.getBoundingClientRect().top > 120 ||
+                markedHistory.getBoundingClientRect().height < 35)
+                lastProblemReport = report;
+        });
+    }
     function refreshChat(page) {
         const next = new Map();
         const mark = (node, name) => {
@@ -336,7 +417,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const columns = [...(page.matches(byPrefix("chatContent")) ? [page] : []),
             ...page.querySelectorAll(byPrefix("chatContent"))];
         for (const column of columns) {
-            const history = column.querySelector(byPrefix("messagesWrapper"));
+            const history = findHistory(column);
             if (!history) continue;
             const chat = column.closest(byPrefix("chat"));
             if (!chat || !page.contains(chat) || chat === column) continue;
@@ -345,8 +426,8 @@ document.addEventListener("DOMContentLoaded", () => {
             // Only a header sibling of the chat body is eligible. Do not
             // reorder arbitrary message headings, call controls or tooltips.
             const head = [...chat.children].find(node => node !== body &&
-                (node.matches(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",header,[role=banner]") ||
-                 node.querySelector(byPrefix("title") + "," + byPrefix("subtitleContainer"))));
+                (node.matches(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",header,[role=banner],[role=toolbar],section[aria-label]") ||
+                 node.querySelector(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",[role=toolbar]")));
             if (!head) continue;
             for (let node = chat.parentElement; node && page.contains(node); node = node.parentElement)
                 mark(node, "path");
@@ -359,9 +440,18 @@ document.addEventListener("DOMContentLoaded", () => {
             for (let node = column; node && node !== body; node = node.parentElement)
                 mark(node, "column");
             if (body === column) mark(column, "column");
-            const historyBranch = directBranch(column, history);
             const editor = column.querySelector(composerSelector);
-            const composer = editor && directBranch(column, editor);
+            // Locate the split even when accessibility wrappers contain both.
+            let split = column;
+            while (editor && split !== history) {
+                const historyBranch = directBranch(split, history);
+                const composer = directBranch(split, editor);
+                if (!historyBranch || !composer || historyBranch !== composer) break;
+                mark(historyBranch, "column");
+                split = historyBranch;
+            }
+            const historyBranch = directBranch(split, history);
+            const composer = editor && directBranch(split, editor);
             if (historyBranch && historyBranch !== composer) {
                 mark(historyBranch, "history");
                 mark(composer, "compose");
@@ -448,7 +538,10 @@ document.addEventListener("DOMContentLoaded", () => {
             // A transient DOM gap is not a request to switch back to desktop mode.
             // Keep the narrow layout and its explicit navigation state until a
             // valid replacement tree is found or native reports a wide window.
-            if (refreshNavigation()) root.classList.add("vc-android-compact");
+            if (refreshNavigation()) {
+                root.classList.add("vc-android-compact");
+                captureLayout(activePage);
+            }
         } else {
             root.classList.remove("vc-android-compact");
             closeNavigation();
@@ -494,7 +587,10 @@ document.addEventListener("DOMContentLoaded", () => {
         // without changing the caret, draft, selection or Discord's own handlers.
         closeNavigation();
         if (compactWindow) {
-            if (refreshNavigation()) root.classList.add("vc-android-compact");
+            if (refreshNavigation()) {
+                root.classList.add("vc-android-compact");
+                captureLayout(activePage);
+            }
             schedule();
         }
         updateComposer(editor);
@@ -557,7 +653,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (root.classList.contains("vc-android-compact") &&
                 (!nav.isConnected || !backdrop.isConnected || record.target.hasAttribute?.("data-vc-area"))) return schedule();
             for (const node of [...record.addedNodes, ...record.removedNodes]) {
-                if (node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))) return schedule();
+                if (node instanceof Element && (node.matches(relevant) || node.querySelector(relevant) ||
+                    node.matches(historySelector) || node.querySelector(historySelector))) return schedule();
             }
         }
     }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
