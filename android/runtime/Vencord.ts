@@ -15,7 +15,7 @@ document.fonts.add(new FontFace("DisplayMath", fontBytes, {
 }));
 
 export * from "../../src/Vencord";
-export { closeNavigation, resizeDesktop } from "./touch-ui.js";
+export { androidLayoutReport, closeNavigation, resizeDesktop } from "./touch-ui.js";
 
 import { openSettingsTabModal, PluginsTab } from "@components/settings";
 import { onceReady } from "@webpack";

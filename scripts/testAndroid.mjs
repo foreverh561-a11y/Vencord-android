@@ -525,7 +525,26 @@ try {
             history.append(message);
         }
     });
+    // Main chat can use a semantic list instead of messagesWrapper.
+    await page.evaluate(() => {
+        const old = document.querySelector("#test-chat-header");
+        const head = document.createElement("section");
+        head.id = old.id;
+        head.setAttribute("aria-label", "Channel header");
+        head.textContent = "Channel";
+        old.replaceWith(head);
+        const history = document.querySelector("#test-message-history");
+        history.className = "scroller_fixture";
+        const list = document.createElement("ol");
+        list.setAttribute("data-list-id", "chat-messages");
+        list.id = "chat-messages-private-test-id";
+        list.textContent = "private-message-text-never-export";
+        list.append(...history.childNodes);
+        history.append(list);
+    });
     await page.waitForSelector(".content_chatFixture[data-vc-chat-body]");
+    await page.waitForSelector("#test-message-history[data-vc-chat-history]");
+    await page.waitForSelector("#test-chat-header[data-vc-chat-head]");
     for (const [width, height] of [[820, 610], [420, 320], [420, 280]]) {
         await resize(width, height);
         await checkHistory();
@@ -536,6 +555,9 @@ try {
                 getComputedStyle(history).overflowY === "auto";
         }), "Collapsed history must remain independently scrollable");
     }
+    const report = await page.evaluate(() => Vencord.androidLayoutReport());
+    assert.ok(!report.includes("private-message-text-never-export") && !report.includes("chat-messages-private-test-id"));
+    assert.equal(typeof JSON.parse(report), "object");
     await page.evaluate(() => {
         const body = document.querySelector(".content_chatFixture");
         body.replaceWith(body.firstElementChild);

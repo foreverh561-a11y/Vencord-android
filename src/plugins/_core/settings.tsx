@@ -22,6 +22,7 @@ import { Heading } from "@components/Heading";
 import { BackupRestoreIcon, CloudIcon, MainSettingsIcon, PaintbrushIcon, PatchHelperIcon, PluginsIcon, UpdaterIcon } from "@components/Icons";
 import { Paragraph } from "@components/Paragraph";
 import { BackupAndRestoreTab, CloudTab, PatchHelperTab, PluginsTab, SettingsTab, ThemesTab, UpdaterTab, VencordTab, wrapTab } from "@components/settings/tabs";
+import { copyToClipboard } from "@utils/clipboard";
 import { Devs } from "@utils/constants";
 import { isTruthy } from "@utils/guards";
 import definePlugin, { IconProps, OptionType } from "@utils/types";
@@ -103,6 +104,7 @@ const settings = definePluginSettings({
 function AndroidSettings() {
     const [version, setVersion] = useState("Checking…");
     const [error, setError] = useState("");
+    const [reportStatus, setReportStatus] = useState("");
     function control(action: "info" | "updates" | "services" | "reload") {
         const { androidControl } = require("../../../android/runtime/bridge") as typeof import("../../../android/runtime/bridge");
         return androidControl(action);
@@ -136,6 +138,18 @@ function AndroidSettings() {
                     }}>{label}</Button>
                 </section>
             ))}
+            <section style={{ marginBlock: 16 }}>
+                <Heading>Floating-window layout report</Heading>
+                <Paragraph>Copies local layout dimensions and structural flags only. No messages, account IDs, URLs or tokens. Nothing is uploaded automatically.</Paragraph>
+                <Button variant="secondary" onClick={() => {
+                    const { androidLayoutReport } = require("../../../android/runtime/touch-ui.js") as typeof import("../../../android/runtime/touch-ui.js");
+                    copyToClipboard(androidLayoutReport()).then(
+                        () => setReportStatus("Layout report copied. You can paste it into a bug report."),
+                        () => setReportStatus("Could not copy the report.")
+                    );
+                }}>Copy layout report</Button>
+                {reportStatus && <Paragraph>{reportStatus}</Paragraph>}
+            </section>
             {error && <Paragraph>{error}</Paragraph>}
             <Paragraph>If Discord cannot load, use Android Back at the root to open recovery tools.</Paragraph>
         </SettingsTab>
