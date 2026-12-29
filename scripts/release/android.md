@@ -1,11 +1,11 @@
-### Vencord Android 6 · Plugin settings fix
+Vencord Android 7 — Vencord 1.15.23
 
-- Fix the missing SearchableSelect error when opening the Plugins tab. Android uses Discord’s searchable combo box for tag filters and single-choice pickers. A standard selection control keeps choices available if Discord changes its components again.
-- Keep the desktop interface, existing settings and browser sign-in behavior. Discord will continue to show web presence. This release leaves the experimental Android identification disabled after the build 4 login issue.
-- Install over the existing app to keep local data. If you installed the signed build 6 test APK, you already have this exact version.
+• Updated to the latest upstream code as of December 24, including 13 upstream commits.
+• Improved patch reliability, GIF picker compatibility, typing indicators and role colors.
+• Fixed web context menu copying and URL cleanup.
+• Preserved Android touch controls, voice features, settings, browser sign-in and the in-app updater.
+• Updated Android plugin compatibility information. Desktop-only plugins remain excluded.
 
-### Validation and limits
+Install over build 6 to retain your settings and local data. This release requires the original signing certificate.
 
-The build 5 error reproduced with cached public Discord assets. The updated tab rendered 152 cards. Touch and keyboard selection, clearing both tags and filtering after resizing to 600 × 480 passed in Chromium. Automated tests cover the missing-component fallback, settings persistence, browser identification, navigation, voice recording fixtures, latency tooltips and in-place upgrade behavior.
-
-A live Discord login, remote platform status and physical MagicPad behavior still need device testing. The source archive includes the plugin assessment in android/AUDIT.md and reproduction details in android/PORTING.md.
+The previous CI candidate passed upstream tests, Android tests, APK checks and the emulator upgrade test. The release workflow repeats validation before signing and publication. Live Discord behavior on physical devices remains to be verified.
