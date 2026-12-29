@@ -1,12 +1,9 @@
-Vencord Android 9
+Vencord Android 10 — floating-window typing stability
 
-• Updated upstream Vencord to 1.15.23.
-• Removed the persistent Android toolbar and integrated controls into Vencord settings.
-• Improved Unicode font fallback for typing, mentions and message text.
-• Reworked floating-window layout, navigation and message composer.
-• Improved WebView video presentation and fullscreen handling.
-• Redesigned the updater with compact, expandable release notes.
+• Keep the responsive chat layout active when Discord re-renders the message composer.
+• Prevent the server/channel sidebar from appearing when the keyboard opens or text is entered.
+• Use the native window width consistently instead of a second CSS viewport breakpoint.
+• Preserve the original text editor, drafts, selection and Discord send behavior.
+• Add regression checks for typing, keyboard-height changes and temporary layout replacement.
 
-Important signing migration: if the original build 6 signing key could not be recovered, export your settings before uninstalling build 6, install this release manually, sign in again and restore your settings. Future releases signed with the same permanent key can be installed through the in-app updater. If the original certificate was recovered, an in-place update remains possible.
-
-Automated release checks must pass before publication. Live Discord playback and multitasking on physical devices still require verification.
+All build 9 improvements and the permanent release signing configuration are retained.

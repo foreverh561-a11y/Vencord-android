@@ -331,6 +331,62 @@ try {
     await page.click(".vc-android-nav");
     await page.evaluate(() => document.querySelector("[data-slate-editor]").focus());
     assert.equal(await page.$(".vc-android-nav-open"), null);
+    // Reproduce the reported Android floating-window sequence: keyboard opens,
+    // then the first typed character causes a React layout mutation.
+    await resize(420, 300);
+    const verifyTypingLayout = async () => {
+        const state = await page.evaluate(() => {
+            const editor = document.querySelector("[data-slate-editor]");
+            const sidebar = document.querySelector(".sidebar_test");
+            const root = document.documentElement;
+            return {
+                compact: root.classList.contains("vc-android-compact"),
+                open: root.classList.contains("vc-android-nav-open"),
+                sidebar: getComputedStyle(sidebar).display,
+                rail: document.querySelector(".guilds_test").getBoundingClientRect().width,
+                width: editor.getBoundingClientRect().width,
+                viewport: visualViewport.width,
+                focused: document.activeElement === editor,
+                draft: editor.textContent
+            };
+        });
+        assert.ok(state.compact && !state.open && state.sidebar === "none" && state.rail === 0
+            && state.width >= state.viewport * .6 && state.focused, JSON.stringify(state));
+        return state.draft;
+    };
+    await page.focus("[data-slate-editor]");
+    await page.keyboard.press("End");
+    await page.keyboard.type(" IME");
+    assert.equal(await verifyTypingLayout(), "draft IME");
+    // Discord may temporarily remove the identifying class from the page on
+    // the first keystroke. This used to drop compact mode entirely.
+    await page.evaluate(() => {
+        document.querySelector(".page_test").className = "pendingPage";
+        window.dispatchEvent(new Event("resize"));
+    });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await verifyTypingLayout(), "draft IME");
+    await page.evaluate(() => {
+        document.querySelector(".pendingPage").className = "page_test";
+        const sidebar = document.querySelector(".sidebar_test");
+        const replacement = sidebar.cloneNode(true);
+        replacement.removeAttribute("data-vc-sidebar");
+        sidebar.replaceWith(replacement);
+    });
+    await page.keyboard.type(" test");
+    assert.equal(await verifyTypingLayout(), "draft IME test");
+    // A temporarily mismatched CSS viewport width must not override the native
+    // compact decision. This is a separate regression from DOM replacement.
+    await page.setViewport({ width: 1100, height: 300, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await page.evaluate(() => Vencord.resizeDesktop(420));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await verifyTypingLayout(), "draft IME test");
+    await resize(420, 640);
+    await page.evaluate(() => {
+        const editor = document.querySelector("[data-slate-editor]");
+        editor.textContent = "draft";
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    });
     await resize(860, 520);
     assert.equal(await page.$(".vc-android-nav-open"), null);
     await resize(1280, 720);

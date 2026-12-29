@@ -20,7 +20,10 @@ export function resizeDesktop(width) {
     // Use the actual window in CSS pixels. Do not shrink a forced desktop canvas.
     // Keyboard height changes must not change the layout mode or the page scale.
     compactWindow = width < 1000;
-    if (!compactWindow) closeNavigation();
+    if (!compactWindow) {
+        closeNavigation();
+        document.documentElement.classList.remove("vc-android-compact");
+    }
     const content = "width=device-width, initial-scale=1, interactive-widget=resizes-content";
     if (viewport.content !== content) viewport.content = content;
     document.documentElement.style.setProperty("--vc-android-zoom", "1");
@@ -31,9 +34,12 @@ export function resizeDesktop(width) {
 function setNav(open) {
     document.documentElement.classList.toggle("vc-android-nav-open", open);
     if (!nav) return;
-    nav.setAttribute("aria-expanded", String(open));
-    nav.setAttribute("aria-label", open ? "Close navigation" : "Servers, channels and direct messages");
-    nav.textContent = open ? "×" : "☰";
+    const expanded = String(open);
+    const label = open ? "Close navigation" : "Servers, channels and direct messages";
+    const glyph = open ? "×" : "☰";
+    if (nav.getAttribute("aria-expanded") !== expanded) nav.setAttribute("aria-expanded", expanded);
+    if (nav.getAttribute("aria-label") !== label) nav.setAttribute("aria-label", label);
+    if (nav.textContent !== glyph) nav.textContent = glyph;
 }
 
 export function closeNavigation() {
@@ -85,8 +91,25 @@ document.addEventListener("DOMContentLoaded", () => {
             touch-action: manipulation; cursor: pointer;
         }
         .vc-android-backdrop { display: none; }
-        @media (max-width: 999px) {
-            html.vc-android-compact {
+        /* Use the native width decision rather than a second viewport media query.
+           IME focus, zoom and transient layout measurements must not expose the desktop sidebar. */
+        html.vc-android-narrow {
+            overflow-x: clip !important;
+        }
+        html.vc-android-narrow :is(body, #app-mount, [data-vc-base], [data-vc-area]) {
+            overflow-x: clip !important;
+            max-width: 100% !important;
+        }
+        html.vc-android-narrow:not(.vc-android-nav-open) :is(
+            [data-vc-sidebar], [data-vc-detached-rail],
+            [data-vc-base] > :is([class^="sidebar_"], [class*=" sidebar_"], [class^="guilds_"], [class*=" guilds_"]),
+            [data-vc-area] > :is([class^="sidebar_"], [class*=" sidebar_"], [class^="guilds_"], [class*=" guilds_"]),
+            :is([class^="base_"], [class*=" base_"]) > :is([class^="sidebar_"], [class*=" sidebar_"], [class^="guilds_"], [class*=" guilds_"]),
+            :is([class^="base_"], [class*=" base_"]) > :is([class^="content_"], [class*=" content_"]) > :is([class^="sidebar_"], [class*=" sidebar_"], [class^="guilds_"], [class*=" guilds_"])
+        ) {
+            display: none !important;
+        }
+            html.vc-android-narrow.vc-android-compact {
                 --vc-android-header: calc(40px * var(--vc-android-zoom, 1));
                 --vc-android-rail: var(--custom-guild-list-width, 72px);
             }
@@ -192,7 +215,6 @@ document.addEventListener("DOMContentLoaded", () => {
             .vc-android-narrow [data-slate-editor] { min-width: 0 !important; font-size: max(16px, 1em); overflow-wrap: anywhere; }
             .vc-android-narrow [class*="chatContent_"] { width: 100% !important; max-width: 100% !important; }
             .vc-android-narrow [data-vc-content] [class*="membersWrap_"] { display: none !important; }
-        }
     `;
     const style = document.createElement("style");
     style.textContent = css;
@@ -213,6 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const relevant = ["form", ...["sidebar", "guilds", "sidebarList", "page", "chat", "membersWrap"].map(byPrefix)].join(",");
     let scheduled = false;
     let activeSidebar;
+    let activePage;
     let currentRoute = location.pathname;
 
     function refreshNavigation() {
@@ -221,9 +244,16 @@ document.addEventListener("DOMContentLoaded", () => {
         for (const sidebar of document.querySelectorAll(byPrefix("sidebar"))) {
             const base = sidebar.closest(byPrefix("base"));
             if (!base) continue;
-            const page = base.querySelector(byPrefix("page")) ?? base.querySelector(byPrefix("chat"));
-            if (!page || sidebar.contains(page) || page.contains(sidebar)) continue;
             const area = sidebar.parentElement;
+            // During Slate edits Discord can replace or temporarily rename its page
+            // wrapper. Prefer the currently focused chat over a generic first match.
+            const focused = document.activeElement?.closest?.(composerSelector);
+            let page = focused?.closest(byPrefix("page")) ?? focused?.closest(byPrefix("chat"));
+            if (!page || !base.contains(page) || sidebar.contains(page))
+                page = base.querySelector(byPrefix("page")) ?? base.querySelector(byPrefix("chat"));
+            if (!page && activePage?.isConnected && base.contains(activePage))
+                page = activePage;
+            if (!page || sidebar.contains(page) || page.contains(sidebar)) continue;
             const rail = sidebar.querySelector(byPrefix("guilds")) ?? area.querySelector(byPrefix("guilds"));
             if (!rail && !sidebar.querySelector(byPrefix("sidebarList"))) continue;
 
@@ -232,7 +262,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     for (const name of ["data-vc-base", "data-vc-area", "data-vc-content", "data-vc-sidebar", "data-vc-detached-rail", "data-vc-members"]) node.removeAttribute(name);
                 closeNavigation();
             }
+            if (activePage && activePage !== page) activePage.removeAttribute("data-vc-content");
             activeSidebar = sidebar;
+            activePage = page;
             base.dataset.vcBase = "";
             area.dataset.vcArea = "";
             page.dataset.vcContent = "";
@@ -253,9 +285,13 @@ document.addEventListener("DOMContentLoaded", () => {
             currentRoute = location.pathname;
             closeNavigation();
         }
-        const active = compactWindow && refreshNavigation();
-        root.classList.toggle("vc-android-compact", active);
-        if (!active) {
+        if (compactWindow) {
+            // A transient DOM gap is not a request to switch back to desktop mode.
+            // Keep the narrow layout and its explicit navigation state until a
+            // valid replacement tree is found or native reports a wide window.
+            if (refreshNavigation()) root.classList.add("vc-android-compact");
+        } else {
+            root.classList.remove("vc-android-compact");
             closeNavigation();
             nav.remove();
             backdrop.remove();
@@ -335,12 +371,20 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function onInput(e) {
         const editor = e.target.closest?.(composerSelector);
-        if (editor) updateComposer(editor);
+        if (!editor) return;
+        // IME input is not navigation. Repair a replaced layout on the same frame,
+        // without changing the caret, draft, selection or Discord's own handlers.
+        closeNavigation();
+        if (compactWindow) {
+            if (refreshNavigation()) root.classList.add("vc-android-compact");
+            schedule();
+        }
+        updateComposer(editor);
     }
-    document.addEventListener("focusin", e => {
-        if (e.target.closest?.(composerSelector)) closeNavigation();
-    }, true);
+    document.addEventListener("focusin", onInput, true);
+    document.addEventListener("beforeinput", onInput, true);
     document.addEventListener("input", onInput, true);
+    document.addEventListener("compositionstart", onInput, true);
     document.addEventListener("compositionend", onInput, true);
     scheduleLayout = schedule;
     window.addEventListener("resize", schedule, { passive: true });
@@ -370,18 +414,20 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     // Ignore chat traffic, presence updates and animated text outside the composer.
     new MutationObserver(records => {
-        if (scheduled) return;
         for (const record of records) {
             const form = record.target.closest?.("form");
             if (form) {
                 const editor = form.querySelector(composerSelector);
-                if (editor) updateComposer(editor);
+                if (editor) {
+                    if (editor.contains(document.activeElement)) closeNavigation();
+                    updateComposer(editor);
+                }
                 if (currentRoute !== location.pathname) return schedule();
                 continue;
             }
             if (root.classList.contains("vc-android-compact") &&
                 (!nav.isConnected || !backdrop.isConnected || record.target.hasAttribute?.("data-vc-area"))) return schedule();
-            for (const node of record.addedNodes) {
+            for (const node of [...record.addedNodes, ...record.removedNodes]) {
                 if (node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))) return schedule();
             }
         }
