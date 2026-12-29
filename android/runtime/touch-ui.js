@@ -328,6 +328,29 @@ document.addEventListener("DOMContentLoaded", () => {
     // despite the stylesheet override. Own only shell geometry, remember
     // original inline values and restore them on fullscreen or remount.
     const shellStyles = new Map();
+    let observedShell = new Set();
+    // React and theme code can rewrite inline geometry without resizing or
+    // replacing a node. Observe only the handful of shell nodes, not every
+    // animated message. Ignore our own writes by comparing the applied values.
+    const shellObserver = new MutationObserver(records => {
+        if (!compactWindow) return;
+        for (const { target } of records) {
+            const saved = shellStyles.get(target);
+            if (saved && [...saved].some(([name, original]) =>
+                target.style.getPropertyValue(name) !== original.applied ||
+                target.style.getPropertyPriority(name) !== "important")) {
+                schedule();
+                return;
+            }
+        }
+    });
+    function observeShell() {
+        const nodes = new Set(shellStyles.keys());
+        if (nodes.size === observedShell.size && [...nodes].every(node => observedShell.has(node))) return;
+        shellObserver.disconnect();
+        for (const node of nodes) shellObserver.observe(node, { attributes: true, attributeFilter: ["style"] });
+        observedShell = nodes;
+    }
     function applyShell(base, area, page) {
         const next = new Map();
         const add = (node, values) => {
@@ -391,6 +414,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 original.applied = node.style.getPropertyValue(name);
             }
         }
+        observeShell();
     }
 
     const chatMarkers = new Map();

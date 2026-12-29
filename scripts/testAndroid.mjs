@@ -295,6 +295,9 @@ try {
         await page.evaluate(w => Vencord.resizeDesktop(w), width);
         await page.waitForFunction(w => Math.abs(visualViewport.width * visualViewport.scale - w) < 2, {}, width);
         await page.waitForSelector(".vc-android-nav", width < 1000 ? { visible: true } : { hidden: true });
+        // Native resize schedules a frame. Existing markers and the viewport
+        // can become visible before that frame has reconciled shell geometry.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     };
     const checkDrawer = async () => {
         const geometry = await page.evaluate(() => {
@@ -587,6 +590,17 @@ try {
     });
     await resize(617, 494);
     await page.waitForFunction(() => document.querySelector("#test-chat-header").hasAttribute("data-vc-chat-head"));
+    // A late style rewrite must be repaired even without another resize,
+    // keyboard event, or DOM/class change.
+    await page.evaluate(() => {
+        const base = document.querySelector(".base_test");
+        base.style.setProperty("display", "grid", "important");
+        document.querySelector(".content_test").style.setProperty("flex-grow", "0", "important");
+    });
+    await page.waitForFunction(() => {
+        const base = document.querySelector(".base_test"), area = document.querySelector(".content_test");
+        return getComputedStyle(base).display === "flex" && getComputedStyle(area).flexGrow === "1";
+    }, { timeout: 3000 });
     await checkHistory();
     assert.ok(await page.evaluate(() => {
         const base = document.querySelector(".base_test"), area = document.querySelector(".content_test");
@@ -601,6 +615,7 @@ try {
     assert.equal(await page.$eval(".base_test", el => el.style.getPropertyPriority("display")), "important");
     await page.evaluate(() => {
         document.querySelector(".base_test").style.removeProperty("display");
+        document.querySelector(".content_test").style.removeProperty("flex-grow");
         document.getElementById("honor-device-grid-fixture").remove();
         document.getElementById("fixed-overlay-fixture").remove();
     });
