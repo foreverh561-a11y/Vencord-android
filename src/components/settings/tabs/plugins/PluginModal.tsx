@@ -38,6 +38,7 @@ import { Constructor } from "type-fest";
 
 import { PluginMeta } from "~plugins";
 
+import { androidPluginSupport } from "./androidSupport";
 import { OptionComponentMap } from "./components";
 import { openContributorModal } from "./ContributorModal";
 import { FavoriteButton, GithubButton, WebsiteButton } from "./PluginModalButtons";
@@ -197,6 +198,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                 <div className={cl("info")}>
                     <div>
                         <Paragraph>{plugin.description}</Paragraph>
+                        {IS_ANDROID && <><Heading tag="h5">Android: {androidPluginSupport(plugin.name).label}</Heading><Paragraph>{androidPluginSupport(plugin.name).detail}</Paragraph></>}
                         {!!plugin.tags?.length && <PluginTags tags={plugin.tags} />}
                     </div>
                 </div>

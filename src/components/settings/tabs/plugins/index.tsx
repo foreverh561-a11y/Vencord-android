@@ -43,6 +43,7 @@ import { JSX } from "react";
 
 import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 
+import { androidPluginSupport } from "./androidSupport";
 import { PluginCard } from "./PluginCard";
 import { UIElementsButton } from "./UIElements";
 
@@ -82,11 +83,15 @@ const enum SearchStatus {
     DISABLED,
     NEW,
     USER_PLUGINS,
-    API_PLUGINS
+    API_PLUGINS,
+    ANDROID_PARTIAL,
+    ANDROID_INPUT,
+    ANDROID_UNTESTED,
+    ANDROID_UNAVAILABLE
 }
 
-function ExcludedPluginsList({ search }: { search: string; }) {
-    const matchingExcludedPlugins = search
+function ExcludedPluginsList({ search, all = false }: { search: string; all?: boolean; }) {
+    const matchingExcludedPlugins = search || all
         ? Object.entries(ExcludedPlugins)
             .filter(([name]) => name.toLowerCase().includes(search))
         : [];
@@ -104,7 +109,7 @@ function ExcludedPluginsList({ search }: { search: string; }) {
         <Paragraph className={Margins.top16}>
             {matchingExcludedPlugins.length
                 ? <>
-                    <Paragraph>Are you looking for:</Paragraph>
+                    <Paragraph>{all ? "Unavailable on Android" : "Are you looking for:"}</Paragraph>
                     <ul>
                         {matchingExcludedPlugins.map(([name, reason]) => (
                             <li key={name}>
@@ -165,6 +170,17 @@ function PluginSettings() {
         const { status, tags } = searchValue;
 
         switch (status) {
+            case SearchStatus.ANDROID_UNAVAILABLE:
+                return false;
+            case SearchStatus.ANDROID_PARTIAL:
+                if (androidPluginSupport(plugin.name).kind !== "partial") return false;
+                break;
+            case SearchStatus.ANDROID_INPUT:
+                if (androidPluginSupport(plugin.name).kind !== "input") return false;
+                break;
+            case SearchStatus.ANDROID_UNTESTED:
+                if (androidPluginSupport(plugin.name).kind !== "untested") return false;
+                break;
             case SearchStatus.FAVORITES:
                 if (!settings.plugins[plugin.name]?.isFavorite) return false;
                 break;
@@ -262,6 +278,13 @@ function PluginSettings() {
         <SettingsTab>
             <ReloadRequiredCard required={changes.hasChanges} />
 
+            {IS_ANDROID && (
+                <Card className={Margins.top16}>
+                    <Heading tag="h4">Android compatibility</Heading>
+                    <Paragraph>Partially tested means automated evidence exists. Input limitations require touch adaptation or a keyboard. Unverified plugins may work but have not been tested on a physical Android device.</Paragraph>
+                    <Paragraph>{Object.keys(Plugins).length} bundled definitions · {Object.keys(ExcludedPlugins).length} unavailable</Paragraph>
+                </Card>
+            )}
             <UIElementsButton />
 
             <Heading tag="h4" className={classes(Margins.top20, Margins.bottom8)}>
@@ -274,7 +297,7 @@ function PluginSettings() {
                     placeholder="Search for a plugin..."
                     value={searchValue.value}
                     onChange={onSearch}
-                    autoFocus
+                    autoFocus={!IS_ANDROID}
                 />
             </ErrorBoundary>
 
@@ -289,6 +312,10 @@ function PluginSettings() {
                             { label: "Show New", value: SearchStatus.NEW },
                             hasUserPlugins && { label: "Show UserPlugins", value: SearchStatus.USER_PLUGINS },
                             { label: "Show API Plugins", value: SearchStatus.API_PLUGINS },
+                            IS_ANDROID && { label: "Android: partially tested", value: SearchStatus.ANDROID_PARTIAL },
+                            IS_ANDROID && { label: "Android: input limitations", value: SearchStatus.ANDROID_INPUT },
+                            IS_ANDROID && { label: "Android: not yet verified", value: SearchStatus.ANDROID_UNTESTED },
+                            IS_ANDROID && { label: "Android: unavailable", value: SearchStatus.ANDROID_UNAVAILABLE },
                         ].filter(isTruthy)}
                         serialize={String}
                         select={status => setSearchValue(prev => ({ ...prev, status }))}
@@ -318,7 +345,7 @@ function PluginSettings() {
                         }
                     </div>
                 )
-                : <ExcludedPluginsList search={search} />
+                : <ExcludedPluginsList search={search} all={IS_ANDROID && searchValue.status === SearchStatus.ANDROID_UNAVAILABLE} />
             }
 
 

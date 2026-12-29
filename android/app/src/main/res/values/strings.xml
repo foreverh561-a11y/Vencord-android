@@ -3,6 +3,14 @@
 <resources>
     <string name="app_name">Vencord Android</string>
     <string name="loading">Loading Discord…</string>
+    <string name="startup_title">Loading Vencord…</string>
+    <string name="startup_connecting">Connecting to Discord</string>
+    <string name="startup_plugins">Applying plugins</string>
+    <string name="startup_slow">Taking longer than expected. You can retry or open Discord anyway.</string>
+    <string name="startup_offline">Could not connect to Discord. Check your connection and retry.</string>
+    <string name="startup_retry">Retry</string>
+    <string name="startup_recovery">Recovery options</string>
+    <string name="startup_continue">Open Discord anyway</string>
     <string name="loaded">Vencord loaded</string>
     <string name="hooked">Vencord · Webpack connected</string>
     <string name="failed">Vencord did not start</string>

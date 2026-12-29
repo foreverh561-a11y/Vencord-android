@@ -139,6 +139,17 @@ try {
     assert.ok(startup.tabs.includes("vencord_android"));
     assert.ok(!startup.tabs.includes("vencord_cloud"));
     assert.equal(await page.evaluate(() => Vencord.openPlugins()), false);
+    assert.equal(await page.evaluate(() => Vencord.androidStartupState()), "plugins");
+    assert.equal(await page.evaluate(() => {
+        const field = document.createElement("input");
+        field.type = "password";
+        document.body.append(field);
+        const state = Vencord.androidStartupState();
+        field.remove();
+        return state;
+    }), "auth");
+    assert.deepEqual(await page.evaluate(() => ["VoiceMessages", "QuickReply", "MessageLogger"].map(name => Vencord.androidPluginSupport(name).kind)), ["partial", "input", "untested"]);
+    assert.equal(await page.evaluate(() => !!Vencord.Plugins.plugins.QuickReply.chatBarButton), true);
     assert.ok(startup.css > 0);
     assert.equal(startup.enabled, false);
 

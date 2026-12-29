@@ -8,9 +8,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import dev.vencord.android.runtime.AndroidBridge
 import dev.vencord.android.runtime.AndroidHost
@@ -24,6 +28,10 @@ class MainActivity : Activity() {
     private var browser: WebView? = null
     private lateinit var updates: UpdateDialog
     private var status = R.string.loading
+    private val startupHandler = Handler(Looper.getMainLooper())
+    private var startupGeneration = 0
+    private var startupSince = 0L
+    private var startupVisible = true
     private var recovery: AlertDialog? = null
     private var linkDialog: AlertDialog? = null
     private val appUrl = RuntimePolicy.ORIGIN + "/app"
@@ -33,6 +41,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
         updates = UpdateDialog(this)
+        findViewById<View>(R.id.startup_retry).setOnClickListener { reloadDiscord() }
+        findViewById<View>(R.id.startup_settings).setOnClickListener { showRecovery() }
+        findViewById<View>(R.id.startup_continue).setOnClickListener { hideStartup() }
         val view = runCatching { WebView(this) }.getOrNull() ?: return requireWebView()
         browser = view
         WebView.setWebContentsDebuggingEnabled(false)
@@ -65,13 +76,68 @@ class MainActivity : Activity() {
         view.webChromeClient = chrome
         if (!AndroidBridge(view, host, ::confirmLink, services, ::androidControl).install()) return requireWebView()
 
-        findViewById<FrameLayout>(R.id.content).addView(view)
+        findViewById<FrameLayout>(R.id.content).addView(view, 0,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         // Use the WebView's window, not the physical display, in split and freeform modes.
         view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) updateViewport(view)
         }
         view.loadUrl(appUrl)
         view.post { updateViewport(view) }
+    }
+
+    private fun startupText(message: Int, actions: Boolean = false) {
+        findViewById<TextView>(R.id.startup_status).setText(message)
+        findViewById<View>(R.id.startup_actions).visibility = if (actions) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.startup_progress).visibility = if (actions) View.GONE else View.VISIBLE
+    }
+
+    private fun showStartup() {
+        startupGeneration++
+        startupSince = SystemClock.elapsedRealtime()
+        startupVisible = true
+        findViewById<View>(R.id.startup_overlay).apply {
+            animate().cancel()
+            alpha = 1f
+            visibility = View.VISIBLE
+        }
+        startupText(R.string.startup_connecting)
+    }
+
+    private fun hideStartup() {
+        if (!startupVisible) return
+        startupVisible = false
+        startupGeneration++
+        val generation = startupGeneration
+        findViewById<View>(R.id.startup_overlay).apply {
+            animate().alpha(0f).setDuration(180).withEndAction {
+                if (generation == startupGeneration && !startupVisible) visibility = View.GONE
+            }.start()
+        }
+    }
+
+    // Wait for visible Discord UI, including sign-in pages, not only HTML completion.
+    private fun probeStartup(view: WebView, generation: Int) {
+        if (generation != startupGeneration || !startupVisible || view !== browser || isDestroyed) return
+        if (SystemClock.elapsedRealtime() - startupSince >= 15000L) startupText(R.string.startup_slow, true)
+        view.evaluateJavascript("window.Vencord?.androidStartupState?.() ?? 'connecting'") { result ->
+            if (generation != startupGeneration || !startupVisible || view !== browser || isDestroyed) return@evaluateJavascript
+            when (result) {
+                "\"ready\"" -> {
+                    status = R.string.hooked
+                    hideStartup()
+                }
+                "\"auth\"" -> hideStartup()
+                else -> {
+                    if (SystemClock.elapsedRealtime() - startupSince >= 15000L) {
+                        startupText(R.string.startup_slow, true)
+                    } else {
+                        startupText(if (result == "\"plugins\"") R.string.startup_plugins else R.string.startup_connecting)
+                    }
+                    startupHandler.postDelayed({ probeStartup(view, generation) }, 350)
+                }
+            }
+        }
     }
 
     private fun reloadDiscord() {
@@ -160,6 +226,12 @@ class MainActivity : Activity() {
             }
             failed = false
             status = R.string.loading
+            showStartup()
+            val generation = startupGeneration
+            startupHandler.postDelayed({ probeStartup(view, generation) }, 350)
+            startupHandler.postDelayed({
+                if (generation == startupGeneration && startupVisible) startupText(R.string.startup_slow, true)
+            }, 15000)
             linkDialog?.cancel()
             services.cancel()
             chrome.cancelPending()
@@ -169,7 +241,8 @@ class MainActivity : Activity() {
             if (!request.isForMainFrame) return
             failed = true
             status = R.string.offline
-            if (hasWindowFocus()) showRecovery()
+            startupGeneration++
+            startupText(R.string.startup_offline, true)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -211,6 +284,7 @@ class MainActivity : Activity() {
     @Deprecated("Handles WebView history on Android 9 and later")
     override fun onBackPressed() {
         if (chrome.exitFullscreen()) return
+        if (startupVisible) return showRecovery()
         val view = browser
         if (view == null) return finish()
         view.evaluateJavascript("window.Vencord?.closeNavigation?.() === true") { closed ->
@@ -241,6 +315,8 @@ class MainActivity : Activity() {
     }
 
     private fun disposeBrowser() {
+        startupGeneration++
+        startupHandler.removeCallbacksAndMessages(null)
         chrome.exitFullscreen()
         recovery?.dismiss()
         linkDialog?.dismiss()
