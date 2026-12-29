@@ -469,6 +469,7 @@ try {
                 singleMarker: document.querySelectorAll("[data-vc-content]").length === 1,
                 navClosed: !document.documentElement.classList.contains("vc-android-nav-open"),
                 sidebarHidden: getComputedStyle(document.querySelector(".sidebar_test")).display === "none",
+                titleBounded: title.top >= -1 && title.top <= 1 && title.height >= 38 && title.height <= 41,
                 headerAtTop: header.top >= title.bottom - 1 && header.top <= title.bottom + 10,
                 historyVisible: history.height > 35 && history.top >= header.bottom - 1,
                 composerAtBottom: composer.top >= history.bottom - 1 && composer.bottom <= visualViewport.height + 1,
@@ -476,9 +477,21 @@ try {
             };
         });
         assert.ok(state.markedOuter && !state.nestedMarked && state.singleMarker && state.navClosed
-            && state.sidebarHidden && state.headerAtTop && state.historyVisible && state.composerAtBottom, JSON.stringify(state));
+            && state.sidebarHidden && state.titleBounded && state.headerAtTop && state.historyVisible && state.composerAtBottom, JSON.stringify(state));
     };
     await checkHistory();
+    // V13: desktop/theme grid tracks can stretch the app title itself. Model
+    // the oversized blank header reported in the Friends floating window.
+    await page.evaluate(() => {
+        const style = document.createElement("style");
+        style.id = "oversized-header-test-style";
+        style.textContent = '.base_test { grid-template-rows: [top] minmax(0, 1fr) [titleBarEnd] auto [noticeEnd] minmax(0, 2fr) [end]; } .bar_test { align-self: stretch; height: auto; display: flex; align-items: center; }';
+        document.head.append(style);
+    });
+    for (const [width, height] of [[420, 320], [820, 610], [420, 280]]) {
+        await resize(width, height);
+        await checkHistory();
+    }
     // Also cover Discord's direct-grid shell variant, and reparenting the
     // existing sidebar without replacing it. Old area markers must be removed.
     await page.evaluate(() => {
@@ -489,6 +502,41 @@ try {
     });
     await page.waitForFunction(() => document.querySelector(".base_test").hasAttribute("data-vc-area"));
     await checkHistory();
+    // Friends has no composer and must still start just below the bounded
+    // title. Check the direct notice track as well (do not hide real notices).
+    await page.evaluate(() => {
+        const base = document.querySelector(".base_test"), outer = document.querySelector(".pendingPage");
+        const notice = document.createElement("div");
+        notice.className = "notice_test";
+        notice.style.height = "24px";
+        notice.textContent = "Test notice";
+        base.append(notice);
+        const friends = document.createElement("section");
+        friends.className = "page_friendsFixture";
+        friends.innerHTML = '<header style="height:40px">Friends Online All Pending</header><div style="overflow:auto;flex:1">Friends list</div>';
+        friends.style.cssText = "display:flex;flex-direction:column";
+        outer.replaceWith(friends);
+        window.testChatPage = outer;
+    });
+    await page.waitForSelector(".page_friendsFixture[data-vc-content]");
+    for (const [width, height] of [[820, 610], [420, 320]]) {
+        await resize(width, height);
+        assert.ok(await page.evaluate(() => {
+            const rect = sel => document.querySelector(sel).getBoundingClientRect();
+            const title = rect(".bar_test"), notice = rect(".notice_test"), friends = rect(".page_friendsFixture");
+            return title.top <= 1 && title.height >= 38 && title.height <= 41
+                && Math.abs(notice.top - title.bottom) <= 1 && notice.height >= 23
+                && Math.abs(friends.top - notice.bottom) <= 1 && friends.height >= visualViewport.height - 66
+                && friends.bottom <= visualViewport.height + 1;
+        }), "Friends title, notice and page must occupy the correct rows");
+    }
+    await page.evaluate(() => {
+        document.querySelector(".page_friendsFixture").replaceWith(window.testChatPage);
+        delete window.testChatPage;
+        document.querySelector(".notice_test").remove();
+        document.getElementById("oversized-header-test-style").remove();
+    });
+    await page.waitForSelector(".pendingPage[data-vc-content]");
     await page.evaluate(() => {
         const base = document.querySelector(".base_test");
         const area = document.createElement("div");
