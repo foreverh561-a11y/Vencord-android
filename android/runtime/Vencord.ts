@@ -10,7 +10,9 @@ import "./VencordNative";
 import displayMath from "file://../fonts/DisplayMath.woff?base64";
 
 const fontBytes = Uint8Array.from(atob(displayMath), c => c.charCodeAt(0));
-document.fonts.add(new FontFace("DisplayMath", fontBytes));
+document.fonts.add(new FontFace("DisplayMath", fontBytes, {
+    unicodeRange: "U+2100-214F, U+1D400-1D7FF"
+}));
 
 export * from "../../src/Vencord";
 export { closeNavigation, resizeDesktop } from "./touch-ui.js";

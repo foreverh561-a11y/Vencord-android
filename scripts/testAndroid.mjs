@@ -239,10 +239,14 @@ try {
         const probe = document.createElement("div");
         probe.innerHTML = '<div class="typing_test"><strong>ℬ𝓑</strong></div><span class="mention">ℬ𝓑</span><div class="placeholder_test">ℬ𝓑</div><div class="markup_test"><span>ℬ𝓑</span><code>code</code></div><div data-slate-editor><span>ℬ𝓑</span></div>';
         document.body.append(probe);
-        const selectors = [".typing_test strong", ".mention", ".placeholder_test", ".markup_test span", "[data-slate-editor] span"];
+        // Discord's autocomplete and typing status can contain independently
+        // styled, deeply nested text rather than username_ elements.
+        probe.insertAdjacentHTML("beforeend", '<div class="autocomplete_test"><div role="listbox"><div role="option"><div class="text_test" style="font-family: Arial"><span id="autocomplete-name" style="font-family: Arial; font-weight: 700">ℬ𝓑</span></div></div></div></div><div class="typingText_test"><div><strong id="typing-name" style="font-family: Arial">ℬ𝓑</strong> is typing</div></div><div role="status"><span id="status-name" style="font-family: Arial">ℬ𝓑</span> is typing</div><div role="tooltip"><span id="tooltip-name" style="font-family: Arial">ℬ𝓑</span></div><div class="markup_test"><code><span id="code-name" style="font-family: monospace">ℬ𝓑</span></code></div>');
+        const selectors = [".typing_test strong", ".mention", ".placeholder_test", ".markup_test span", "[data-slate-editor] span", "#autocomplete-name", "#typing-name", "#status-name", "#tooltip-name"];
         const ok = fonts.length && getComputedStyle(document.querySelector(".username_test")).fontFamily.includes("DisplayMath")
             && selectors.every(selector => getComputedStyle(probe.querySelector(selector)).fontFamily.includes("DisplayMath"))
-            && !getComputedStyle(probe.querySelector("code")).fontFamily.includes("DisplayMath");
+            && !getComputedStyle(probe.querySelector("code")).fontFamily.includes("DisplayMath")
+            && !getComputedStyle(probe.querySelector("#code-name")).fontFamily.includes("DisplayMath");
         probe.remove();
         return !!ok;
     }), true);
