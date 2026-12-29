@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.View
 import android.webkit.*
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import dev.vencord.android.runtime.AndroidBridge
 import dev.vencord.android.runtime.AndroidHost
@@ -24,7 +23,8 @@ class MainActivity : Activity() {
     private val chrome = DiscordChromeClient(this)
     private var browser: WebView? = null
     private lateinit var updates: UpdateDialog
-    private lateinit var status: TextView
+    private var status = R.string.loading
+    private var recovery: AlertDialog? = null
     private var linkDialog: AlertDialog? = null
     private val appUrl = RuntimePolicy.ORIGIN + "/app"
 
@@ -32,9 +32,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.main)
-        status = findViewById(R.id.status)
         updates = UpdateDialog(this)
-        findViewById<View>(R.id.services).setOnClickListener { services.settings() }
         val view = runCatching { WebView(this) }.getOrNull() ?: return requireWebView()
         browser = view
         WebView.setWebContentsDebuggingEnabled(false)
@@ -52,7 +50,8 @@ class MainActivity : Activity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
+            mediaPlaybackRequiresUserGesture = true
             textZoom = 100
             setSupportZoom(true)
             builtInZoomControls = true
@@ -64,22 +63,53 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.webViewClient = Navigation()
         view.webChromeClient = chrome
-        if (!AndroidBridge(view, host, ::confirmLink, services).install()) return requireWebView()
+        if (!AndroidBridge(view, host, ::confirmLink, services, ::androidControl).install()) return requireWebView()
 
         findViewById<FrameLayout>(R.id.content).addView(view)
-        findViewById<View>(R.id.reload).setOnClickListener {
-            if (RuntimePolicy.isDiscord(view.url.orEmpty())) view.reload() else view.loadUrl(appUrl)
-        }
-        findViewById<View>(R.id.plugins).setOnClickListener {
-            view.evaluateJavascript("window.Vencord?.openPlugins?.() === true") { opened ->
-                if (opened != "true") toast(R.string.wait_for_discord)
-            }
-        }
         // Use the WebView's window, not the physical display, in split and freeform modes.
         view.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft) updateViewport(view)
         }
         view.loadUrl(appUrl)
+        view.post { updateViewport(view) }
+    }
+
+    private fun reloadDiscord() {
+        browser?.let { if (RuntimePolicy.isDiscord(it.url.orEmpty())) it.reload() else it.loadUrl(appUrl) }
+    }
+
+    private fun androidControl(action: String, reply: (Boolean, String?) -> Unit) {
+        if (isFinishing || isDestroyed || !hasWindowFocus()) return reply(false, null)
+        when (action) {
+            "info" -> {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                reply(true, "${info.versionName} (${info.longVersionCode})")
+            }
+            "updates" -> { reply(true, null); updates.check() }
+            "services" -> { reply(true, null); services.settings() }
+            "reload" -> {
+                reply(true, null)
+                AlertDialog.Builder(this).setTitle("Reload Discord?")
+                    .setMessage("Your settings and sign-in will be kept.")
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.reload) { _, _ -> reloadDiscord() }.show()
+            }
+            else -> reply(false, null)
+        }
+    }
+
+    // Android Back at the root is a recovery entry point even if Webpack cannot load.
+    private fun showRecovery() {
+        if (isFinishing || isDestroyed || recovery?.isShowing == true) return
+        recovery = AlertDialog.Builder(this).setTitle(getString(R.string.app_name) + "\n" + getString(status))
+            .setItems(arrayOf("Reload Discord", "Check for updates", "Android settings", "Exit")) { _, which ->
+                when (which) {
+                    0 -> reloadDiscord()
+                    1 -> updates.check()
+                    2 -> services.settings()
+                    3 -> finish()
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun updateViewport(view: WebView) {
@@ -129,7 +159,7 @@ class MainActivity : Activity() {
                 return
             }
             failed = false
-            status.setText(R.string.loading)
+            status = R.string.loading
             linkDialog?.cancel()
             services.cancel()
             chrome.cancelPending()
@@ -138,7 +168,8 @@ class MainActivity : Activity() {
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
             failed = true
-            status.setText(R.string.offline)
+            status = R.string.offline
+            if (hasWindowFocus()) showRecovery()
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -147,11 +178,11 @@ class MainActivity : Activity() {
             view.evaluateJavascript(
                 "window.Vencord?.Plugins?.plugins?.Settings?.required ? (Vencord.Webpack.wreq ? 2 : 1) : 0"
             ) { state ->
-                status.setText(when (state) {
+                status = when (state) {
                     "2" -> R.string.hooked
                     "1" -> R.string.loaded
                     else -> R.string.failed
-                })
+                }
             }
         }
 
@@ -179,11 +210,12 @@ class MainActivity : Activity() {
 
     @Deprecated("Handles WebView history on Android 9 and later")
     override fun onBackPressed() {
+        if (chrome.exitFullscreen()) return
         val view = browser
         if (view == null) return finish()
         view.evaluateJavascript("window.Vencord?.closeNavigation?.() === true") { closed ->
             if (closed != "true" && view === browser && !isFinishing && !isDestroyed) {
-                if (view.canGoBack()) view.goBack() else finish()
+                if (view.canGoBack()) view.goBack() else showRecovery()
             }
         }
     }
@@ -209,6 +241,8 @@ class MainActivity : Activity() {
     }
 
     private fun disposeBrowser() {
+        chrome.exitFullscreen()
+        recovery?.dismiss()
         linkDialog?.dismiss()
         chrome.cancelPending()
         browser?.let {

@@ -17,23 +17,20 @@ export function resizeDesktop(width) {
         viewport.name = "viewport";
         document.head.append(viewport);
     }
-    // The previous page scale may make matchMedia briefly report a desktop
-    // width during a resize. Use the actual width supplied by Android instead.
-    compactWindow = width < 760;
+    // Use the actual window in CSS pixels. Do not shrink a forced desktop canvas.
+    // Keyboard height changes must not change the layout mode or the page scale.
+    compactWindow = width < 1000;
     if (!compactWindow) closeNavigation();
-    const canvas = compactWindow ? 700 : 960;
-    const content = width < canvas
-        ? `width=${canvas}, initial-scale=${width / canvas}, interactive-widget=resizes-content`
-        : "width=device-width, initial-scale=1, interactive-widget=resizes-content";
+    const content = "width=device-width, initial-scale=1, interactive-widget=resizes-content";
     if (viewport.content !== content) viewport.content = content;
-    // Retain the desktop canvas but compensate for its page scale on touch targets.
-    const zoom = compactWindow ? Math.min(2, Math.max(1, canvas / width)) : 1;
-    document.documentElement.style.setProperty("--vc-android-zoom", String(zoom));
+    document.documentElement.style.setProperty("--vc-android-zoom", "1");
+    document.documentElement.classList.toggle("vc-android-narrow", compactWindow);
     scheduleLayout?.();
 }
 
 function setNav(open) {
     document.documentElement.classList.toggle("vc-android-nav-open", open);
+    if (!nav) return;
     nav.setAttribute("aria-expanded", String(open));
     nav.setAttribute("aria-label", open ? "Close navigation" : "Servers, channels and direct messages");
     nav.textContent = open ? "×" : "☰";
@@ -47,8 +44,21 @@ export function closeNavigation() {
 
 document.addEventListener("DOMContentLoaded", () => {
     const css = `
-        :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"], [class*="userTag_"], [class*="title_"], [data-slate-editor]) {
-            font-family: DisplayMath, var(--font-primary, sans-serif);
+        /* Keep Discord's own font and sizing, with a shared Unicode fallback on text surfaces.
+           Descendants may set their own font, so cover inline mention and editor spans too. */
+        :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"],
+            [class*="userTag_"], [class*="title_"], [data-slate-editor], [class*="typing_"],
+            [class*="typingIndicator_"], [class*="placeholder_"], [class*="mention_"], .mention,
+            [class*="markup_"], [class*="messageContent_"], [class*="mentionWrapper_"],
+            [class*="textArea_"], [class*="slateTextArea_"], [class*="textAreaSlate_"]),
+        :is([data-slate-editor], [class*="typing_"], [class*="typingIndicator_"], [class*="placeholder_"],
+            [class*="mention_"], .mention, [class*="mentionWrapper_"], [class*="markup_"],
+            [class*="messageContent_"]) :where(span, strong, b, em, a):not(:is(code, pre, kbd, samp, [class*="codeBlock_"]) *) {
+            font-family: DisplayMath, var(--font-primary, sans-serif), "Noto Sans Math",
+                "Noto Sans Symbols 2", "Noto Sans Symbols", "Noto Sans", sans-serif;
+        }
+        :is([class*="markup_"], [class*="messageContent_"]) :is(code, pre, kbd, samp) {
+            font-family: var(--font-code, monospace);
         }
         html.vc-android-compact :is([role="menu"], [role="dialog"]) {
             max-width: calc(100dvw - 12px);
@@ -75,7 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
             touch-action: manipulation; cursor: pointer;
         }
         .vc-android-backdrop { display: none; }
-        @media (max-width: 760px) {
+        @media (max-width: 999px) {
             html.vc-android-compact {
                 --vc-android-header: calc(40px * var(--vc-android-zoom, 1));
                 --vc-android-rail: var(--custom-guild-list-width, 72px);
@@ -85,7 +95,18 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             .vc-android-compact [data-vc-base] {
                 --custom-app-top-bar-height: var(--vc-android-header) !important;
-                position: relative; max-height: 100dvh;
+                position: relative; width: 100% !important; max-width: 100% !important; max-height: 100dvh;
+            }
+            .vc-android-compact [data-vc-area]:not([data-vc-base]) {
+                display: flex !important; flex-direction: column;
+                grid-column: 1 / -1 !important;
+                width: 100% !important; max-width: 100% !important;
+            }
+            .vc-android-compact [data-vc-base][data-vc-area] {
+                grid-template-columns: [start] 0px [guildsEnd] 0px [channelsEnd] minmax(0, 1fr) [end] !important;
+            }
+            .vc-android-compact [data-vc-content] {
+                grid-column: 1 / -1 !important; width: 100% !important; max-width: 100% !important;
             }
             .vc-android-compact [data-vc-base] > :is([class^="bar_"], [class*=" bar_"]) {
                 margin-inline-start: var(--vc-android-header);
@@ -147,10 +168,30 @@ document.addEventListener("DOMContentLoaded", () => {
             .vc-android-compact [data-vc-members] { display: none !important; }
             .vc-android-compact [data-vc-content] { min-width: 0 !important; min-height: 0 !important; flex: 1 1 0 !important; }
             .vc-android-compact [data-vc-content] [class*="chatContent_"] { min-width: 0; }
-            .vc-android-compact [data-vc-content] form [class*="buttons_"] {
-                max-width: 48vw; overflow-x: auto; scrollbar-width: none;
+            /* Use a full-width editor and a separate scrollable actions row.
+               Keep every original Discord/plugin action rather than hiding it. */
+            .vc-android-narrow form[data-vc-compose] { min-width: 0 !important; margin-inline: 0 !important; }
+            .vc-android-narrow [data-vc-compose-row] {
+                display: flex !important; flex-wrap: wrap !important;
+                align-items: center; min-width: 0 !important; max-width: 100% !important;
             }
-            .vc-android-compact [data-vc-content] form [class*="buttons_"] > * { flex-shrink: 0; }
+            .vc-android-narrow [data-vc-compose-input] {
+                flex: 1 1 65% !important; min-width: 0 !important; max-width: 100% !important;
+            }
+            .vc-android-narrow [data-vc-compose-actions] {
+                display: flex !important; flex: 1 0 100% !important; width: 100% !important;
+                min-width: 0 !important; max-width: 100% !important;
+                overflow-x: auto !important; overflow-y: hidden; scrollbar-width: none;
+                justify-content: flex-start !important; touch-action: pan-x;
+            }
+            .vc-android-narrow [data-vc-compose-actions] > * { flex-shrink: 0 !important; }
+            .vc-android-narrow [data-vc-compose-actions] :is(button[type="submit"], .vc-android-send) {
+                position: sticky; right: 0; z-index: 2;
+                margin-inline-start: auto; background-color: var(--background-surface-high, #25252b);
+            }
+            .vc-android-narrow [data-slate-editor] { min-width: 0 !important; font-size: max(16px, 1em); overflow-wrap: anywhere; }
+            .vc-android-narrow [class*="chatContent_"] { width: 100% !important; max-width: 100% !important; }
+            .vc-android-narrow [data-vc-content] [class*="membersWrap_"] { display: none !important; }
         }
     `;
     const style = document.createElement("style");
@@ -171,6 +212,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const byPrefix = prefix => '[class^="' + prefix + '_"],[class*=" ' + prefix + '_"]';
     const relevant = ["form", ...["sidebar", "guilds", "sidebarList", "page", "chat", "membersWrap"].map(byPrefix)].join(",");
     let scheduled = false;
+    let activeSidebar;
+    let currentRoute = location.pathname;
 
     function refreshNavigation() {
         // The Friends and server home pages have no chat component. Use Discord's
@@ -184,6 +227,12 @@ document.addEventListener("DOMContentLoaded", () => {
             const rail = sidebar.querySelector(byPrefix("guilds")) ?? area.querySelector(byPrefix("guilds"));
             if (!rail && !sidebar.querySelector(byPrefix("sidebarList"))) continue;
 
+            if (activeSidebar && activeSidebar !== sidebar) {
+                for (const node of document.querySelectorAll("[data-vc-base], [data-vc-area], [data-vc-content], [data-vc-sidebar], [data-vc-detached-rail], [data-vc-members]"))
+                    for (const name of ["data-vc-base", "data-vc-area", "data-vc-content", "data-vc-sidebar", "data-vc-detached-rail", "data-vc-members"]) node.removeAttribute(name);
+                closeNavigation();
+            }
+            activeSidebar = sidebar;
             base.dataset.vcBase = "";
             area.dataset.vcArea = "";
             page.dataset.vcContent = "";
@@ -200,6 +249,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function refresh() {
         scheduled = false;
+        if (currentRoute !== location.pathname) {
+            currentRoute = location.pathname;
+            closeNavigation();
+        }
         const active = compactWindow && refreshNavigation();
         root.classList.toggle("vc-android-compact", active);
         if (!active) {
@@ -215,6 +268,22 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!form) return;
         const row = form.querySelector(byPrefix("buttons"));
         if (!row) return;
+        // Mark only the shared composer container and its direct editor branch.
+        // Discord retains its original Slate editor, event handlers and draft.
+        let shared = row.parentElement;
+        while (shared && shared !== form && !shared.contains(editor)) shared = shared.parentElement;
+        if (shared?.contains(editor) && shared.contains(row)) {
+            let input = editor;
+            while (input.parentElement && input.parentElement !== shared) input = input.parentElement;
+            let actions = row;
+            while (actions.parentElement && actions.parentElement !== shared) actions = actions.parentElement;
+            if (input !== actions) {
+                form.dataset.vcCompose = "";
+                shared.dataset.vcComposeRow = "";
+                input.dataset.vcComposeInput = "";
+                actions.dataset.vcComposeActions = "";
+            }
+        }
         let button = row.querySelector(".vc-android-send[data-vc-fallback]");
         const nativeSend = form.querySelector('button[type="submit"]:not([data-vc-fallback]),[role="button"][aria-label="Send Message"]:not([data-vc-fallback]),button[aria-label="Send Message"]:not([data-vc-fallback]),button[aria-label="Send message"]:not([data-vc-fallback])');
         if (nativeSend) {
@@ -245,6 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
             button.addEventListener("click", () => {
                 const current = form.querySelector('[contenteditable="true"][role="textbox"][data-slate-editor="true"]');
                 if (!current || !current.textContent?.trim() || current.getAttribute("aria-disabled") === "true") return;
+                closeNavigation();
                 current.focus({ preventScroll: true });
                 current.dispatchEvent(new KeyboardEvent("keydown", {
                     key: "Enter", code: "Enter", keyCode: 13, which: 13,
@@ -267,11 +337,31 @@ document.addEventListener("DOMContentLoaded", () => {
         const editor = e.target.closest?.(composerSelector);
         if (editor) updateComposer(editor);
     }
+    document.addEventListener("focusin", e => {
+        if (e.target.closest?.(composerSelector)) closeNavigation();
+    }, true);
     document.addEventListener("input", onInput, true);
     document.addEventListener("compositionend", onInput, true);
     scheduleLayout = schedule;
+    window.addEventListener("resize", schedule, { passive: true });
+    window.visualViewport?.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("popstate", schedule);
+    // Only a deliberate user tap starts an inline Discord video. Preserve normal
+    // player handlers and never force autoplay or bypass WebView media policy.
+    document.addEventListener("click", e => {
+        if (!e.isTrusted || !(e.target instanceof HTMLVideoElement)) return;
+        const video = e.target;
+        if (video.controls || !video.paused || video.ended) return;
+        video.playsInline = true;
+        video.controls = true;
+        video.play().catch(() => { /* native controls remain available for retry */ });
+    });
     document.addEventListener("click", e => {
         if (!root.classList.contains("vc-android-nav-open") || !(e.target instanceof Element)) return;
+        if (e.target.closest(composerSelector) || e.target.closest("form [data-vc-compose-actions]")) {
+            closeNavigation();
+            return;
+        }
         if (e.target.closest('[data-vc-sidebar] a[href^="/channels/"]') &&
             !e.target.closest(byPrefix("guilds"))) setNav(false);
     }, true);
@@ -286,6 +376,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (form) {
                 const editor = form.querySelector(composerSelector);
                 if (editor) updateComposer(editor);
+                if (currentRoute !== location.pathname) return schedule();
                 continue;
             }
             if (root.classList.contains("vc-android-compact") &&
@@ -295,6 +386,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
     }).observe(root, { childList: true, subtree: true });
+    // Native also supplies the exact WebView width after navigation. This
+    // initial value avoids a shrunken desktop viewport during startup.
+    resizeDesktop(window.innerWidth);
     schedule();
 }, { once: true });
 

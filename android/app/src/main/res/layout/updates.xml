@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="@drawable/update_sheet">
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/update_sheet">
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:fillViewport="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:padding="20dp" android:orientation="vertical">
+        android:padding="16dp" android:orientation="vertical">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:drawableStart="@drawable/ic_update" android:drawablePadding="8dp"
             android:gravity="center_vertical" android:text="@string/updates_title"
@@ -34,15 +36,21 @@
             android:layout_marginTop="16dp" android:textColor="#F4F5F7" android:textStyle="bold" />
         <TextView android:id="@+id/changes" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:lineSpacingExtra="3dp" android:textColor="#D5D7DF" android:textSize="14sp" android:textIsSelectable="true" />
+        <Button android:id="@+id/changes_toggle" style="@style/Action"
+            android:layout_width="match_parent" android:visibility="gone" />
         <ProgressBar android:id="@+id/update_progress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="12dp"
             android:layout_marginTop="12dp" android:progressTint="#9AA9FF" android:max="100" />
         <TextView android:id="@+id/update_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:textSize="14sp" android:lineSpacingExtra="3dp" />
-        <Button android:id="@+id/update_primary" style="@style/Action"
-            android:layout_width="match_parent" android:layout_marginTop="18dp"
-            android:background="@drawable/update_button" android:textColor="#FFFFFF" />
-        <Button android:id="@+id/update_secondary" style="@style/Action"
-            android:layout_width="match_parent" android:layout_marginTop="6dp" />
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:padding="12dp" android:orientation="horizontal" android:gravity="end|center_vertical">
+        <Button android:id="@+id/update_secondary" style="@style/Action"
+            android:layout_width="wrap_content" />
+        <Button android:id="@+id/update_primary" style="@style/Action"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp"
+            android:background="@drawable/update_button" android:textColor="#FFFFFF" />
+    </LinearLayout>
+</LinearLayout>

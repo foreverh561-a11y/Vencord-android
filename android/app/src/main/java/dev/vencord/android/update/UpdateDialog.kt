@@ -9,9 +9,13 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.StyleSpan
+import android.graphics.Typeface
 import android.text.format.Formatter
 import android.view.View
-import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
 import android.widget.ProgressBar
@@ -25,10 +29,12 @@ internal class UpdateDialog(private val activity: Activity) {
     private val root = activity.findViewById<View>(android.R.id.content)
     private var continueInstall = false
     private var sheet: Dialog? = null
-    private val trigger = activity.findViewById<View>(R.id.updates)
+    private var expanded = false
+    private var notesCode: Long? = null
+
+    fun check() = updates.check(true)
 
     init {
-        trigger.setOnClickListener { updates.check(true) }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
         if (updates.phase == Phase.IDLE || updates.phase == Phase.CURRENT || updates.phase == Phase.FAILED)
             updates.check(false)
@@ -49,9 +55,9 @@ internal class UpdateDialog(private val activity: Activity) {
 
     private fun fit() {
         val dp = activity.resources.displayMetrics.density
-        if (root.width > 0) sheet?.window?.setLayout(
+        if (root.width > 0 && root.height > 0) sheet?.window?.setLayout(
             minOf((460 * dp).toInt(), (root.width - 28 * dp).toInt().coerceAtLeast(1)),
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            minOf((540 * dp).toInt(), (root.height - 24 * dp).toInt().coerceAtLeast(1))
         )
     }
 
@@ -69,6 +75,10 @@ internal class UpdateDialog(private val activity: Activity) {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.setOnCancelListener { hide() }
         dialog.findViewById<Button>(R.id.update_secondary).setOnClickListener { hide() }
+        dialog.findViewById<Button>(R.id.changes_toggle).setOnClickListener {
+            expanded = !expanded
+            render()
+        }
         dialog.findViewById<Button>(R.id.update_primary).setOnClickListener {
             when (updates.phase) {
                 Phase.FAILED, Phase.AVAILABLE -> {
@@ -110,6 +120,22 @@ internal class UpdateDialog(private val activity: Activity) {
         }
     }
 
+    // GitHub notes are untrusted plain text. Format only headings and list prefixes;
+    // never interpret HTML or execute links.
+    private fun formatNotes(notes: String): CharSequence {
+        val text = SpannableStringBuilder()
+        notes.lineSequence().forEach { line ->
+            if (text.isNotEmpty()) text.append('\n')
+            val heading = Regex("^#{1,6}\\s+").find(line)
+            val start = text.length
+            text.append(if (heading != null) line.removeRange(heading.range)
+                else line.replace(Regex("^\\s*[-*]\\s+"), "• "))
+            if (heading != null && text.length > start)
+                text.setSpan(StyleSpan(Typeface.BOLD), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return text
+    }
+
     private fun size(bytes: Long) = Formatter.formatShortFileSize(activity, bytes)
 
     @SuppressLint("SetTextI18n")
@@ -118,6 +144,7 @@ internal class UpdateDialog(private val activity: Activity) {
         if (!updates.visible) {
             sheet?.dismiss()
             sheet = null
+            expanded = false
             return
         }
         val phase = updates.phase
@@ -142,9 +169,22 @@ internal class UpdateDialog(private val activity: Activity) {
         text(R.id.latest).text = release?.let { "${it.version} (${it.code})" }
             ?: if (phase == Phase.CURRENT) "No public release" else "—"
         text(R.id.apk_size).text = release?.let { size(it.size) } ?: "—"
+        if (notesCode != release?.code) {
+            notesCode = release?.code
+            expanded = false
+        }
         val notes = release?.notes.orEmpty()
         text(R.id.changes_title).visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
-        text(R.id.changes).text = notes
+        text(R.id.changes).apply {
+            visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
+            this.text = formatNotes(notes)
+            maxLines = if (expanded) Int.MAX_VALUE else 4
+            ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+        }
+        text(R.id.changes_toggle).apply {
+            visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
+            this.text = if (expanded) "Show less" else "Show full release notes"
+        }
 
         val percent = (updates.bytes * 100 / (release?.size ?: 1L)).toInt()
         val (title, detail, button) = when (phase) {

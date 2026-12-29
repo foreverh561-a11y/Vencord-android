@@ -17,13 +17,16 @@
 */
 
 import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { Heading } from "@components/Heading";
 import { BackupRestoreIcon, CloudIcon, MainSettingsIcon, PaintbrushIcon, PatchHelperIcon, PluginsIcon, UpdaterIcon } from "@components/Icons";
-import { BackupAndRestoreTab, CloudTab, PatchHelperTab, PluginsTab, ThemesTab, UpdaterTab, VencordTab } from "@components/settings/tabs";
+import { Paragraph } from "@components/Paragraph";
+import { BackupAndRestoreTab, CloudTab, PatchHelperTab, PluginsTab, SettingsTab, ThemesTab, UpdaterTab, VencordTab, wrapTab } from "@components/settings/tabs";
 import { Devs } from "@utils/constants";
 import { isTruthy } from "@utils/guards";
 import definePlugin, { IconProps, OptionType } from "@utils/types";
 import { waitFor } from "@webpack";
-import { React } from "@webpack/common";
+import { React, useEffect, useState } from "@webpack/common";
 import type { ComponentType, PropsWithChildren, ReactNode } from "react";
 
 import gitHash from "~git-hash";
@@ -96,6 +99,50 @@ const settings = definePluginSettings({
         default: true
     }
 });
+
+function AndroidSettings() {
+    const [version, setVersion] = useState("Checking…");
+    const [error, setError] = useState("");
+    function control(action: "info" | "updates" | "services" | "reload") {
+        const { androidControl } = require("../../../android/runtime/bridge") as typeof import("../../../android/runtime/bridge");
+        return androidControl(action);
+    }
+    useEffect(() => {
+        let active = true;
+        control("info").then(value => {
+            if (active) setVersion(value ?? "Unavailable");
+        }, () => {
+            if (active) setVersion("Unavailable");
+        });
+        return () => { active = false; };
+    }, []);
+    const actions = [
+        ["updates", "Check for updates", "Download verified Android APK updates."],
+        ["services", "Android notifications", "Manage optional native plugin alerts."],
+        ["reload", "Reload Discord", "Refresh the client without clearing settings or sign-in."]
+    ] as const;
+    return (
+        <SettingsTab>
+            <Heading tag="h2">Android</Heading>
+            <Paragraph>Installed version: {version}</Paragraph>
+            <Paragraph>Webpack connected · Discord WebView</Paragraph>
+            {actions.map(([key, label, description]) => (
+                <section key={key} style={{ marginBlock: 16 }}>
+                    <Heading>{label}</Heading>
+                    <Paragraph>{description}</Paragraph>
+                    <Button variant="secondary" onClick={() => {
+                        setError("");
+                        control(key).catch(() => setError("Android action unavailable. Return to the app and retry."));
+                    }}>{label}</Button>
+                </section>
+            ))}
+            {error && <Paragraph>{error}</Paragraph>}
+            <Paragraph>If Discord cannot load, use Android Back at the root to open recovery tools.</Paragraph>
+        </SettingsTab>
+    );
+}
+
+const AndroidTab = IS_ANDROID ? wrapTab(AndroidSettings, "Android") : null;
 
 export default definePlugin({
     name: "Settings",
@@ -186,6 +233,13 @@ export default definePlugin({
                 title: "Themes",
                 Component: ThemesTab,
                 Icon: PaintbrushIcon
+            }),
+            AndroidTab && buildEntry({
+                key: "vencord_android",
+                title: "Android",
+                panelTitle: "Vencord Android",
+                Component: AndroidTab,
+                Icon: UpdaterIcon
             }),
             !IS_UPDATER_DISABLED && UpdaterTab && buildEntry({
                 key: "vencord_updater",

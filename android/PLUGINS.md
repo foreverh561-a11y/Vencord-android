@@ -10,7 +10,7 @@ Open **User Settings → Vencord → Plugins**. Search for an excluded name to s
 - **WebKeybinds**, **NoF1**, and other mouse or keyboard shortcuts may need an external keyboard or pointing device. Android may consume some shortcuts.
 - **ShowConnections** uses ordinary profile links. Only HTTPS destinations can open externally.
 - Clipboard operations depend on WebView and a user gesture. File uploads use Android's system picker. Native export uses the Android save picker with a 4 MiB limit.
-- Notifications normally appear inside Vencord. Tap the app logo to opt into native alerts while backgrounded. The app does not supply background push notifications. Discord's content security policy can also block plugins that fetch remote resources.
+- Notifications normally appear inside Vencord. Open User Settings → Vencord → Android → Android notifications to opt into native alerts while backgrounded. The app does not supply background push notifications. Discord's content security policy can also block plugins that fetch remote resources.
 - Plugin settings use Vencord's settings store. Plugins using Vencord's DataStore keep additional data in WebView storage.
 
 ## Excluded plugins
