@@ -53,10 +53,6 @@ document.addEventListener("DOMContentLoaded", () => {
         /* Keep the ordinary Discord/theme font for ordinary characters. DisplayMath
            contains only the bundled mathematical alphabet/symbol subset. Autocomplete
            and typing rows use their own text classes rather than username classes. */
-        html {
-            --vc-android-text-font: DisplayMath, var(--font-primary, sans-serif),
-                "Noto Sans Math", "Noto Sans Symbols 2", "Noto Sans Symbols", "Noto Sans", sans-serif;
-        }
         :is([class*="username_"], [class*="displayName_"], [class*="name_"], [class*="channelName_"],
             [class*="userTag_"], [class*="title_"], [data-slate-editor], [class*="typing_"],
             [class*="typingIndicator_"], [class*="typingText_"], [class*="typingUsers_"],
@@ -76,7 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
             [class*="autocompleteOption_"], [role="listbox"], [role="option"], [role="status"],
             [aria-live="polite"], [class*="tooltip_"], [role="tooltip"], .vc-typing-indicator, [class*="vc-typing-"])
             :where(div, span, strong, b, em, a, small, p, label, button, li):not(:is(code, pre, kbd, samp, svg, math, [class*="codeBlock_"], [class*="icon_"], [class*="emoji_"]), :is(code, pre, kbd, samp, svg, math, [class*="codeBlock_"], [class*="icon_"], [class*="emoji_"]) *) {
-            font-family: var(--vc-android-text-font) !important;
+            font-family: DisplayMath, var(--font-primary, sans-serif),
+                "Noto Sans Math", "Noto Sans Symbols 2", "Noto Sans Symbols", "Noto Sans", sans-serif !important;
         }
         :is([class*="markup_"], [class*="messageContent_"], [data-slate-editor]) :is(code, pre, kbd, samp) {
             font-family: var(--font-code, monospace);
