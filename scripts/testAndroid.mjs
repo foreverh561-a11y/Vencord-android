@@ -444,7 +444,7 @@ try {
         document.head.append(style);
         const chat = document.createElement("div");
         chat.className = "chat_nested";
-        chat.innerHTML = '<header id="test-chat-header">Channel</header><div class="chatContent_nested"><div id="test-message-history">Messages remain visible</div></div>';
+        chat.innerHTML = '<header id="test-chat-header">Channel</header><div class="chatContent_nested"><div id="test-message-history" class="messagesWrapper_fixture">Messages remain visible</div></div>';
         const inner = chat.querySelector(".chatContent_nested");
         const form = outer.querySelector("form");
         // The username fixture belongs in the message list, not above the
@@ -492,6 +492,57 @@ try {
         await resize(width, height);
         await checkHistory();
     }
+    // V14: the outer title is correct, but the inner desktop chat grid
+    // can place its header in the last row and collapse the history to zero.
+    // Deliberately reproduce that configuration, including an intermediate
+    // horizontal body wrapper, and require nonzero scrollable message space.
+    await page.evaluate(() => {
+        const chat = document.querySelector(".chat_nested");
+        const column = chat.querySelector(".chatContent_nested");
+        const body = document.createElement("div");
+        body.className = "content_chatFixture";
+        column.before(body);
+        body.append(column);
+        const style = document.createElement("style");
+        style.id = "collapsed-chat-test-style";
+        style.textContent = `
+            .pendingPage { display: grid; grid-template-rows: minmax(0, 1fr); }
+            .chat_nested { display: grid; grid-template-rows: minmax(0, 1fr) 42px 0px; align-content: end; }
+            #test-chat-header { grid-row: 2; }
+            .content_chatFixture { grid-row: 3; display: grid; grid-template-rows: subgrid; }
+            .chatContent_nested { display: grid; grid-template-rows: 0px auto; }
+            #test-message-history { grid-row: 1; }
+            .chatContent_nested form { grid-row: 2; }
+        `;
+        document.head.append(style);
+        // Real message list has overflowing content; verify the history
+        // retains its own scroll container rather than scrolling the shell.
+        const history = document.querySelector("#test-message-history");
+        for (let i = 0; i < 40; i++) {
+            const message = document.createElement("div");
+            message.textContent = "Message " + i;
+            message.style.height = "26px";
+            history.append(message);
+        }
+    });
+    await page.waitForSelector(".content_chatFixture[data-vc-chat-body]");
+    for (const [width, height] of [[820, 610], [420, 320], [420, 280]]) {
+        await resize(width, height);
+        await checkHistory();
+        assert.ok(await page.evaluate(() => {
+            const history = document.querySelector("#test-message-history");
+            history.scrollTop = history.scrollHeight;
+            return history.scrollTop > 0 && history.clientHeight > 35 &&
+                getComputedStyle(history).overflowY === "auto";
+        }), "Collapsed history must remain independently scrollable");
+    }
+    await page.evaluate(() => {
+        const body = document.querySelector(".content_chatFixture");
+        body.replaceWith(body.firstElementChild);
+        document.getElementById("collapsed-chat-test-style").remove();
+    });
+    await page.waitForSelector(".chatContent_nested[data-vc-chat-body][data-vc-chat-column]");
+    await checkHistory();
     // Also cover Discord's direct-grid shell variant, and reparenting the
     // existing sidebar without replacing it. Old area markers must be removed.
     await page.evaluate(() => {

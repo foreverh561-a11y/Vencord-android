@@ -227,6 +227,46 @@ document.addEventListener("DOMContentLoaded", () => {
                 min-height: 0 !important; min-width: 0 !important;
             }
             .vc-android-compact [data-vc-content] [class*="chatContent_"] { min-width: 0; }
+            /* Desktop chat uses grid/subgrid tracks which are no longer valid
+               after the compact shell removes the sidebar. Rebuild only the
+               identified main chat layout, leaving the virtualized scroller,
+               messages and editor owned by Discord. */
+            .vc-android-compact :is([data-vc-chat-path], [data-vc-chat-root], [data-vc-chat-column]) {
+                display: flex !important; flex-direction: column !important;
+                flex: 1 1 0 !important; align-items: stretch !important;
+                justify-content: flex-start !important; align-content: stretch !important;
+                min-height: 0 !important; min-width: 0 !important;
+                height: auto !important; max-height: 100% !important;
+                box-sizing: border-box;
+            }
+            .vc-android-compact [data-vc-area] > [data-vc-content][data-vc-chat-path],
+            .vc-android-compact [data-vc-area] > [data-vc-content][data-vc-chat-root] {
+                align-self: stretch !important;
+            }
+            .vc-android-compact [data-vc-chat-body] {
+                display: flex !important; flex-direction: row !important;
+                flex: 1 1 0 !important; align-items: stretch !important;
+                min-height: 0 !important; min-width: 0 !important;
+                height: auto !important; max-height: 100% !important;
+            }
+            .vc-android-compact [data-vc-chat-body][data-vc-chat-column] {
+                flex-direction: column !important;
+            }
+            .vc-android-compact [data-vc-chat-head] {
+                flex: 0 0 auto !important; order: -1 !important;
+                align-self: stretch !important; min-height: 0 !important;
+                height: auto !important; max-height: none !important;
+                margin-block-start: 0 !important;
+            }
+            .vc-android-compact [data-vc-chat-history] {
+                flex: 1 1 0 !important; align-self: stretch !important;
+                min-height: 0 !important; min-width: 0 !important;
+                height: auto !important; max-height: 100% !important;
+            }
+            .vc-android-compact [data-vc-chat-compose] {
+                flex: 0 0 auto !important; align-self: stretch !important;
+                order: 1 !important; min-width: 0 !important;
+            }
             /* Use a full-width editor and a separate scrollable actions row.
                Keep every original Discord/plugin action rather than hiding it. */
             .vc-android-narrow form[data-vc-compose] { min-width: 0 !important; margin-inline: 0 !important; }
@@ -264,7 +304,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const composerSelector = 'form [contenteditable="true"][role="textbox"][data-slate-editor="true"]';
     const byPrefix = prefix => '[class^="' + prefix + '_"],[class*=" ' + prefix + '_"]';
-    const relevant = ["form", ...["sidebar", "guilds", "sidebarList", "page", "chat", "membersWrap"].map(byPrefix)].join(",");
+    const relevant = ["form", ...["sidebar", "guilds", "sidebarList", "page", "chat", "chatContent", "messagesWrapper", "membersWrap"].map(byPrefix)].join(",");
     let scheduled = false;
     let activeSidebar;
     let activePage;
@@ -281,6 +321,61 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!node || node === area || !area.contains(node)) return null;
         while (node.parentElement !== area) node = node.parentElement;
         return node;
+    }
+
+    const chatMarkers = new Map();
+    function refreshChat(page) {
+        const next = new Map();
+        const mark = (node, name) => {
+            if (!node) return;
+            if (!next.has(node)) next.set(node, new Set());
+            next.get(node).add("data-vc-chat-" + name);
+        };
+        // Match the main chat using the message wrapper and chatContent
+        // together, not a generic title or nested thread's composer.
+        const columns = [...(page.matches(byPrefix("chatContent")) ? [page] : []),
+            ...page.querySelectorAll(byPrefix("chatContent"))];
+        for (const column of columns) {
+            const history = column.querySelector(byPrefix("messagesWrapper"));
+            if (!history) continue;
+            const chat = column.closest(byPrefix("chat"));
+            if (!chat || !page.contains(chat) || chat === column) continue;
+            const body = directBranch(chat, column);
+            if (!body) continue;
+            // Only a header sibling of the chat body is eligible. Do not
+            // reorder arbitrary message headings, call controls or tooltips.
+            const head = [...chat.children].find(node => node !== body &&
+                (node.matches(byPrefix("title") + "," + byPrefix("subtitleContainer") + ",header,[role=banner]") ||
+                 node.querySelector(byPrefix("title") + "," + byPrefix("subtitleContainer"))));
+            if (!head) continue;
+            for (let node = chat.parentElement; node && page.contains(node); node = node.parentElement)
+                mark(node, "path");
+            mark(chat, "root");
+            mark(head, "head");
+            mark(body, "body");
+            // Intermediate wrappers can retain their desktop subgrid too.
+            // Keep the body row horizontal for real profile/member panels;
+            // its main column and intermediate wrappers grow to fill it.
+            for (let node = column; node && node !== body; node = node.parentElement)
+                mark(node, "column");
+            if (body === column) mark(column, "column");
+            const historyBranch = directBranch(column, history);
+            const editor = column.querySelector(composerSelector);
+            const composer = editor && directBranch(column, editor);
+            if (historyBranch && historyBranch !== composer) {
+                mark(historyBranch, "history");
+                mark(composer, "compose");
+            }
+            break;
+        }
+        for (const [node, names] of chatMarkers)
+            for (const name of names)
+                if (!next.get(node)?.has(name)) node.removeAttribute(name);
+        chatMarkers.clear();
+        for (const [node, names] of next) {
+            for (const name of names) if (!node.hasAttribute(name)) node.setAttribute(name, "");
+            chatMarkers.set(node, names);
+        }
     }
 
     function refreshNavigation() {
@@ -327,6 +422,7 @@ document.addEventListener("DOMContentLoaded", () => {
             base.dataset.vcBase = "";
             area.dataset.vcArea = "";
             page.dataset.vcContent = "";
+            refreshChat(page);
             const members = page.querySelector(byPrefix("membersWrap"));
             if (activeMembers !== members) activeMembers?.removeAttribute("data-vc-members");
             activeMembers = members;
@@ -444,7 +540,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (compactWindow && node !== root &&
                     (node === activeBase || node === activeArea || node === activePage ||
                         node === activeSidebar || node.parentElement === activeArea ||
-                        node.matches?.(byPrefix("sidebar") + "," + byPrefix("page")))) return schedule();
+                        chatMarkers.has(node) ||
+                        node.matches?.(byPrefix("sidebar") + "," + byPrefix("page") + "," + byPrefix("chatContent") + "," + byPrefix("messagesWrapper")))) return schedule();
                 continue;
             }
             const form = record.target.closest?.("form");
