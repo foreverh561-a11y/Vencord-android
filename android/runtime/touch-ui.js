@@ -123,29 +123,48 @@ document.addEventListener("DOMContentLoaded", () => {
             }
             .vc-android-compact [data-vc-base] {
                 --custom-app-top-bar-height: var(--vc-android-header) !important;
-                position: relative; width: 100% !important; max-width: 100% !important; max-height: 100dvh;
+                position: relative; box-sizing: border-box;
+                width: 100% !important; max-width: 100% !important;
+                height: 100dvh !important; max-height: 100dvh !important;
+                /* Own the compact shell's tracks. Leaving Discord's desktop
+                   row sizing in place can stretch the title bar over a third
+                   of the window even when the outer page is correctly marked. */
+                display: grid !important;
+                grid-template-columns: [start] 0px [guildsEnd] 0px [channelsEnd] minmax(0, 1fr) [end] !important;
+                grid-template-rows: var(--vc-android-header) [titleBarEnd] auto [noticeEnd] minmax(0, 1fr) [end] !important;
+                grid-template-areas: "titleBar titleBar titleBar" "notice notice notice" "guildsList channelsList page" !important;
+                align-content: stretch !important; align-items: stretch !important;
+                row-gap: 0 !important;
             }
             .vc-android-compact [data-vc-area]:not([data-vc-base]) {
                 display: flex !important; flex-direction: column;
                 grid-column: 1 / -1 !important;
                 width: 100% !important; max-width: 100% !important;
             }
-            .vc-android-compact [data-vc-base][data-vc-area] {
-                grid-template-columns: [start] 0px [guildsEnd] 0px [channelsEnd] minmax(0, 1fr) [end] !important;
-            }
             /* Only the outer page branch participates in the shell layout.
-               Never give a nested chat wrapper grid/flex placement. Reserve
-               the title bar and all remaining height in direct-grid layouts. */
+               Reserve the bounded title row and a real notice row, which
+               collapses to zero when there is no direct notice. */
             .vc-android-compact [data-vc-base] > [data-vc-area],
             .vc-android-compact [data-vc-base][data-vc-area] > [data-vc-content] {
-                grid-row: 2 / -1 !important;
-                grid-column: 1 / -1 !important;
+                grid-row: noticeEnd / end !important;
+                grid-column: start / end !important;
+                align-self: stretch !important; min-height: 0 !important;
+            }
+            .vc-android-compact [data-vc-base] > :is([class^="notice_"], [class*=" notice_"], [class^="notices_"], [class*=" notices_"], [class^="noticeContainer_"], [class*=" noticeContainer_"]) {
+                grid-area: notice !important;
+                min-width: 0 !important;
             }
             .vc-android-compact [data-vc-area] > [data-vc-content] {
                 width: 100% !important; max-width: 100% !important;
                 min-height: 0 !important; min-width: 0 !important;
             }
             .vc-android-compact [data-vc-base] > :is([class^="bar_"], [class*=" bar_"]) {
+                grid-area: titleBar !important;
+                box-sizing: border-box;
+                height: var(--vc-android-header) !important;
+                min-height: 0 !important; max-height: var(--vc-android-header) !important;
+                align-self: start !important;
+                margin-block: 0 !important;
                 margin-inline-start: var(--vc-android-header);
             }
             .vc-android-compact .vc-android-nav {
