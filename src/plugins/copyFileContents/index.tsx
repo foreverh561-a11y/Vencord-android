@@ -52,6 +52,8 @@ export default definePlugin({
                         {...tooltipProps}
                         className="vc-cfc-button"
                         role="button"
+                        aria-label={bytesLeft > 0 ? "File too large to copy" : "Copy file contents"}
+                        style={IS_ANDROID ? { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 36, touchAction: "manipulation" } : undefined}
                         onClick={() => {
                             if (!recentlyCopied && bytesLeft <= 0) {
                                 copyWithToast(fileContents);
@@ -66,6 +68,7 @@ export default definePlugin({
                                 ? <NoEntrySignIcon width={18} height={18} color="var(--channel-icon)" />
                                 : <CopyIcon width={18} height={18} />
                         }
+                        {IS_ANDROID && <span>{recentlyCopied ? "Copied" : bytesLeft > 0 ? "File too large" : "Copy text"}</span>}
                     </div>
                 )}
             </Tooltip>

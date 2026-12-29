@@ -85,7 +85,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
     return (
         <AddonCard
             name={plugin.name}
-            description={plugin.description}
+            description={IS_ANDROID && android.touchHint ? android.touchHint : plugin.description}
             footer={IS_ANDROID && (
                 <div style={{ display: "grid", gap: 4, marginTop: 8 }}>
                     <span className="vc-android-plugin-label" style={{ width: "fit-content", borderRadius: 6, padding: "3px 7px", fontSize: 12, fontWeight: 600, color: "var(--text-default)", background: android.touchAdapted ? "var(--background-modifier-selected)" : "var(--background-modifier-hover)" }}>

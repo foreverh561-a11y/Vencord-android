@@ -776,6 +776,8 @@ try {
         unknown: Vencord.androidPluginSupport("FakeNitro")
     }));
     assert.ok(support.reply.touchAdapted && support.image.touchAdapted && !support.unknown.touchAdapted);
+    const adapted = await page.evaluate(() => ["PlatformIndicators", "TypingIndicator", "ShowTimeoutDuration", "UserVoiceShow", "ShowConnections", "CopyFileContents"].map(name => Vencord.androidPluginSupport(name)));
+    assert.ok(adapted.every(item => item.touchAdapted && item.touchHint));
     assert.match(support.reply.touchHint, /Tap/);
 
     const css = ":root { --android-test: saved; }";

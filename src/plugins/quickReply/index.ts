@@ -61,9 +61,7 @@ const settings = definePluginSettings({
 export default definePlugin({
     name: "QuickReply",
     authors: [Devs.fawn, Devs.Ven, Devs.pylix],
-    description: IS_ANDROID
-        ? "Tap the QuickReply composer button to reply to or edit previous and next messages. Keyboard shortcuts are optional."
-        : "Reply to (ctrl + up/down) and edit (ctrl + shift + up/down) messages via keybinds",
+    description: "Reply to (ctrl + up/down) and edit (ctrl + shift + up/down) messages via keybinds",
     tags: ["Chat", "Shortcuts"],
     settings,
     chatBarButton: IS_ANDROID ? makeAndroidQuickReplyButton(nextReply, nextEdit) : undefined,

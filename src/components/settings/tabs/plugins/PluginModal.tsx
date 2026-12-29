@@ -197,7 +197,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
             subtitle={
                 <div className={cl("info")}>
                     <div>
-                        <Paragraph>{plugin.description}</Paragraph>
+                        <Paragraph>{IS_ANDROID && androidPluginSupport(plugin.name).touchHint ? androidPluginSupport(plugin.name).touchHint : plugin.description}</Paragraph>
                         {IS_ANDROID && (
                             <>
                                 <Heading tag="h5">{androidPluginSupport(plugin.name).touchAdapted ? "Android adapted · Touch controls" : "Android compatibility"}</Heading>

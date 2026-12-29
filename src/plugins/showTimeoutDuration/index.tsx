@@ -7,6 +7,7 @@
 import "./styles.css";
 
 import { definePluginSettings } from "@api/Settings";
+import { AndroidInfoButton } from "@components/AndroidInfoButton";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Paragraph } from "@components/Paragraph";
 import { TooltipContainer } from "@components/TooltipContainer";
@@ -88,7 +89,9 @@ export default definePlugin({
 
     TooltipWrapper: ErrorBoundary.wrap(({ message, children, text }: { message: Message; children: ReactNode; text: ReactNode; }) => {
         if (settings.store.displayStyle === DisplayStyle.Tooltip)
-            return <TooltipContainer text={renderTimeout(message, false)}>{children}</TooltipContainer>;
+            return IS_ANDROID
+                ? <AndroidInfoButton text={renderTimeout(message, false)} label="Timeout remaining">{children}</AndroidInfoButton>
+                : <TooltipContainer text={renderTimeout(message, false)}>{children}</TooltipContainer>;
 
         return (
             <div className="vc-std-wrapper">

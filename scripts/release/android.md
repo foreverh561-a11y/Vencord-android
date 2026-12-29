@@ -8,3 +8,5 @@ Vencord Android 17 — touch-first plugins
 • Keep compatibility evidence separate from touch adaptation. Bundled plugins are not automatically certified, and unavailable desktop features remain excluded.
 
 Live plugin gesture verification is still required. The permanent signing certificate is unchanged.
+
+Additional adaptations: platform and typing indicators, timeout details, voice indicator hold-to-inspect, visible connection names, and labeled text-file copy controls. Plugin descriptions remain valid upstream metadata; Android instructions are presented in the plugin manager.

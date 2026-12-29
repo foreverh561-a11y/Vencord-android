@@ -176,7 +176,13 @@ const androidAdapted: Record<string, string> = {
     MessageLatency: "Tap the latency indicator to read its tooltip. Tap outside to dismiss.",
     ImageZoom: "Open an image, hold and drag to magnify; spread two fingers to increase lens zoom. Release to close the lens.",
     VoiceDownload: "Long press the voice message and choose its download action; use Android's save picker.",
-    VoiceMessages: "Tap the recording control and allow microphone access when prompted."
+    VoiceMessages: "Tap the recording control and allow microphone access when prompted.",
+    PlatformIndicators: "Tap a platform icon to see whether a user is on mobile, desktop or web.",
+    TypingIndicator: "Tap the information button beside the typing indicator to see who is typing.",
+    ShowTimeoutDuration: "Tap the timeout icon for the remaining duration, or enable the inline duration.",
+    UserVoiceShow: "Hold the voice indicator to see channel details. Tap to navigate, double tap to join if permitted.",
+    ShowConnections: "Account names are visible beside their icons. Tap a connection to open it or copy its name.",
+    CopyFileContents: "Tap the labeled copy control on a text attachment. Large-file limits are shown inline."
 };
 
 export function androidPluginSupport(name: string) {

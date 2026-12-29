@@ -128,6 +128,7 @@ function CompactConnectionComponent({ connection, theme }: { connection: Connect
                     ? <a
                         {...tooltipProps}
                         className="vc-user-connection"
+                        style={IS_ANDROID ? { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 40, maxWidth: "100%", touchAction: "manipulation" } : undefined}
                         href={url}
                         target="_blank"
                         rel="noreferrer"
@@ -140,13 +141,16 @@ function CompactConnectionComponent({ connection, theme }: { connection: Connect
                         }}
                     >
                         {img}
+                        {IS_ANDROID && <span style={{ overflowWrap: "anywhere", fontSize: 12 }}>{connection.name}</span>}
                     </a>
                     : <button
                         {...tooltipProps}
                         className="vc-user-connection"
+                        style={IS_ANDROID ? { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 40, maxWidth: "100%", touchAction: "manipulation" } : undefined}
                         onClick={() => copyWithToast(connection.name)}
                     >
                         {img}
+                        {IS_ANDROID && <span style={{ overflowWrap: "anywhere", fontSize: 12 }}>{connection.name}</span>}
                     </button>
 
             }

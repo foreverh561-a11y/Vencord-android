@@ -203,6 +203,8 @@ export const VoiceChannelIndicator = ErrorBoundary.wrap(({ userId, isProfile, is
                 <IconComponent
                     {...props}
                     role="button"
+                    aria-label="Voice channel details: hold for info, tap to navigate"
+                    data-vc-touch={IS_ANDROID ? "hover" : undefined}
                     onClick={onClick}
                     className={classes(
                         cl("clickable"),
