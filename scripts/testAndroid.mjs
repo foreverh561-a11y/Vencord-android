@@ -447,6 +447,9 @@ try {
         chat.innerHTML = '<header id="test-chat-header">Channel</header><div class="chatContent_nested"><div id="test-message-history">Messages remain visible</div></div>';
         const inner = chat.querySelector(".chatContent_nested");
         const form = outer.querySelector("form");
+        // The username fixture belongs in the message list, not above the
+        // header; otherwise its line box would invalidate the geometry check.
+        chat.querySelector("#test-message-history").append(outer.querySelector(".username_test"));
         outer.append(chat);
         inner.append(form);
         outer.className = "pendingPage";
