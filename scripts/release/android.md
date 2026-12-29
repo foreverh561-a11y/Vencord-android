@@ -1,11 +1,12 @@
-Vencord Android 7 — Vencord 1.15.23
+Vencord Android 9
 
-• Updated to the latest upstream code as of December 24, including 13 upstream commits.
-• Improved patch reliability, GIF picker compatibility, typing indicators and role colors.
-• Fixed web context menu copying and URL cleanup.
-• Preserved Android touch controls, voice features, settings, browser sign-in and the in-app updater.
-• Updated Android plugin compatibility information. Desktop-only plugins remain excluded.
+• Updated upstream Vencord to 1.15.23.
+• Removed the persistent Android toolbar and integrated controls into Vencord settings.
+• Improved Unicode font fallback for typing, mentions and message text.
+• Reworked floating-window layout, navigation and message composer.
+• Improved WebView video presentation and fullscreen handling.
+• Redesigned the updater with compact, expandable release notes.
 
-Install over build 6 to retain your settings and local data. This release requires the original signing certificate.
+Important signing migration: if the original build 6 signing key could not be recovered, export your settings before uninstalling build 6, install this release manually, sign in again and restore your settings. Future releases signed with the same permanent key can be installed through the in-app updater. If the original certificate was recovered, an in-place update remains possible.
 
-The previous CI candidate passed upstream tests, Android tests, APK checks and the emulator upgrade test. The release workflow repeats validation before signing and publication. Live Discord behavior on physical devices remains to be verified.
+Automated release checks must pass before publication. Live Discord playback and multitasking on physical devices still require verification.

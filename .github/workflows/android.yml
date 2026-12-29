@@ -15,7 +15,8 @@ permissions:
     contents: read
 
 env:
-    SIGNER_SHA256: 9b5f3a6c2ace8327c0cf65f7e5aaff76fe38a0856b62517053033825b637652f
+    # Public, independently verified SHA-256 fingerprint of the permanent release key.
+    SIGNER_SHA256: ${{ vars.ANDROID_SIGNER_SHA256 }}
 
 jobs:
     install-test:
@@ -41,19 +42,15 @@ jobs:
                   set -euo pipefail
                   previous=$(git tag --list 'android-v*' | sed -nE 's/^android-v([1-9][0-9]*)$/\1/p' | sort -n | tail -1)
                   code=$((${previous:-2} + 1))
-                  (( code >= 3 && code <= 2100000000 ))
+                  # Builds 7 and 8 were development milestones, not public releases.
+                  if (( code < 9 )); then code=9; fi
+                  (( code >= 9 && code <= 2100000000 ))
                   echo "code=$code" >> "$GITHUB_OUTPUT"
                   echo "CODE=$code" >> "$GITHUB_ENV"
-                  # Reproduce the already signed settings fix from its original build metadata.
-                  if (( code == 6 )); then
-                      echo "VENCORD_HASH=36233f34" >> "$GITHUB_ENV"
-                      echo "SOURCE_DATE_EPOCH=1798008941503" >> "$GITHUB_ENV"
-                  fi
                   if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-                      bootstrap=$(git log -1 --format='%(trailers:key=Android-Signed-Blob,valueonly)')
                       if [[ "$BEFORE" =~ ^0+$ ]]; then BEFORE=HEAD^; fi
                       changes=$(git diff --name-only "$BEFORE" HEAD -- scripts/release/android.md)
-                      if [[ -n "$changes" || ( "$code" == 6 && -n "$bootstrap" ) ]]; then
+                      if [[ -n "$changes" ]]; then
                           echo 'publish=true' >> "$GITHUB_OUTPUT"
                       fi
                   elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$DISPATCH" == true ]]; then
@@ -150,9 +147,8 @@ jobs:
                   [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
                   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
                   echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
-            - name: Sign on an isolated runner with the existing Android certificate
+            - name: Sign on an isolated runner with the permanent Android certificate
               id: sign
-              if: env.CODE != '6'
               env:
                   ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
                   ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -160,11 +156,14 @@ jobs:
                   ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
               run: |
                   set -euo pipefail
-                  if [[ -z "${ANDROID_KEYSTORE_BASE64:-}${ANDROID_KEY_ALIAS:-}${ANDROID_STORE_PASSWORD:-}${ANDROID_KEY_PASSWORD:-}" ]]; then
-                      echo "::error::Release signing is not configured. Restore the original certificate's four GitHub Actions secrets; see android/RELEASING.md."
+                  if [[ ! "$SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+                      echo "::error::Set ANDROID_SIGNER_SHA256 to the verified public signing certificate fingerprint."
                       exit 1
                   fi
-                  : "${ANDROID_KEYSTORE_BASE64:?}" "${ANDROID_KEY_ALIAS:?}" "${ANDROID_STORE_PASSWORD:?}" "${ANDROID_KEY_PASSWORD:?}"
+                  if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" || -z "${ANDROID_KEY_ALIAS:-}" || -z "${ANDROID_STORE_PASSWORD:-}" || -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
+                      echo "::error::Release signing is not configured. Configure all four signing secrets; see android/RELEASING.md."
+                      exit 1
+                  fi
                   umask 077
                   store=$(mktemp "$RUNNER_TEMP/android.XXXXXXXX")
                   trap 'rm -f "$store"' EXIT
@@ -173,31 +172,13 @@ jobs:
                   apksigner sign --ks "$store" --ks-key-alias "$ANDROID_KEY_ALIAS" \
                       --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
                       --out "Vencord-Android-$CODE.apk" app-release-unsigned.apk
-            - name: Verify the original signed build 6 upload
-              if: env.CODE == '6'
-              env:
-                  GH_TOKEN: ${{ github.token }}
-              run: |
-                  set -euo pipefail
-                  repo="repos/$GITHUB_REPOSITORY/git"
-                  gh api "$repo/commits/$GITHUB_SHA" --jq '.message' | git interpret-trailers --parse > trailers.txt
-                  blob=$(sed -n 's/^Android-Signed-Blob: //p' trailers.txt)
-                  digest=$(sed -n 's/^Android-Signed-SHA256: //p' trailers.txt)
-                  [[ "$blob" == 35c29dbcb8c983a5f4a387f2cc6bbabbbdba6be6 ]]
-                  [[ "$digest" == 3382d95d45930c7888477470bd50eefa89f82e7203f23383dbe23a88fa101431 ]]
-                  apk="Vencord-Android-6.apk"
-                  gh api "$repo/blobs/$blob" --jq .content | base64 --decode > "$apk"
-                  [[ "$(git hash-object "$apk")" == "$blob" ]]
-                  echo "$digest  $apk" | sha256sum --check
-            - name: Match the original signing certificate and tested renderer
+            - name: Match the configured permanent signing certificate and tested renderer
               id: verify
               run: |
                   set -euo pipefail
                   apk="Vencord-Android-$CODE.apk"
-                  if [[ ! -f "$apk" ]]; then
-                      echo "::warning::Release not published. Configure all four Android signing secrets as documented in android/RELEASING.md."
-                      exit 0
-                  fi
+                  [[ "$SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]
+                  test -f "$apk"
                   apksigner verify --verbose --print-certs "$apk" > signer.txt
                   grep -Fx 'Number of signers: 1' signer.txt
                   grep -Fx "Signer #1 certificate SHA-256 digest: $SIGNER_SHA256" signer.txt
@@ -233,6 +214,7 @@ jobs:
               run: |
                   set -euo pipefail
                   [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+                  [[ "$SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]
                   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
                   tools="$ANDROID_HOME/build-tools/35.0.0"
                   apk="Vencord-Android-$CODE.apk"
