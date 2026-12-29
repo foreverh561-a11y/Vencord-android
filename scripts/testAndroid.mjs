@@ -485,7 +485,7 @@ try {
     await page.evaluate(() => {
         const style = document.createElement("style");
         style.id = "oversized-header-test-style";
-        style.textContent = '.base_test { grid-template-rows: [top] minmax(0, 1fr) [titleBarEnd] auto [noticeEnd] minmax(0, 2fr) [end]; } .bar_test { align-self: stretch; height: auto; display: flex; align-items: center; }';
+        style.textContent = ".base_test { grid-template-rows: [top] minmax(0, 1fr) [titleBarEnd] auto [noticeEnd] minmax(0, 2fr) [end]; } .bar_test { align-self: stretch; height: auto; display: flex; align-items: center; }";
         document.head.append(style);
     });
     for (const [width, height] of [[420, 320], [820, 610], [420, 280]]) {
