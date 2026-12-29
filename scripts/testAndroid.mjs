@@ -555,6 +555,57 @@ try {
                 getComputedStyle(history).overflowY === "auto";
         }), "Collapsed history must remain independently scrollable");
     }
+    // V16: reproduce the real Honor report: five desktop grid tracks,
+    // content beginning at y=402, and a fixed overlay falsely resembling a
+    // header before the actual subtitleContainer. Use competing important
+    // rules and an inline declaration, not just ordinary fixture styles.
+    await page.evaluate(() => {
+        const base = document.querySelector(".base_test");
+        base.style.setProperty("display", "grid", "important");
+        const style = document.createElement("style");
+        style.id = "honor-device-grid-fixture";
+        style.textContent = `
+            html.vc-android-compact body .base_test {
+                display: grid !important;
+                grid-template-rows: 124px 92px 92px 92px 92px !important;
+            }
+            html.vc-android-compact body .base_test > .content_test {
+                grid-row: 5 !important;
+            }
+            html.vc-android-compact body .base_test > .bar_test {
+                height: 32px !important;
+            }
+        `;
+        document.head.append(style);
+        const chat = document.querySelector(".chat_nested");
+        const overlay = document.createElement("div");
+        overlay.id = "fixed-overlay-fixture";
+        overlay.style.cssText = "position:fixed;top:0;left:0;height:170px;width:100%;pointer-events:none";
+        overlay.innerHTML = '<div class="title_overlayFixture">Overlay</div>';
+        chat.prepend(overlay);
+        document.querySelector("#test-chat-header").className = "subtitleContainer_fixture";
+    });
+    await resize(617, 494);
+    await page.waitForFunction(() => document.querySelector("#test-chat-header").hasAttribute("data-vc-chat-head"));
+    await checkHistory();
+    assert.ok(await page.evaluate(() => {
+        const base = document.querySelector(".base_test"), area = document.querySelector(".content_test");
+        const rect = area.getBoundingClientRect();
+        const overlay = document.querySelector("#fixed-overlay-fixture");
+        return getComputedStyle(base).display === "flex" && Math.abs(rect.top - 40) <= 1 &&
+            rect.height >= 450 && document.querySelector("#test-message-history").clientHeight > 300 &&
+            !overlay.hasAttribute("data-vc-chat-head") && getComputedStyle(overlay).position === "fixed";
+    }), "Honor report: restore 454px content region and ignore fixed overlay");
+    await resize(1280, 720);
+    assert.equal(await page.$eval(".base_test", el => el.style.getPropertyValue("display")), "grid");
+    assert.equal(await page.$eval(".base_test", el => el.style.getPropertyPriority("display")), "important");
+    await page.evaluate(() => {
+        document.querySelector(".base_test").style.removeProperty("display");
+        document.getElementById("honor-device-grid-fixture").remove();
+        document.getElementById("fixed-overlay-fixture").remove();
+    });
+    await resize(420, 320);
+    await checkHistory();
     const report = await page.evaluate(() => Vencord.androidLayoutReport());
     assert.ok(!report.includes("private-message-text-never-export") && !report.includes("chat-messages-private-test-id"));
     assert.equal(typeof JSON.parse(report), "object");

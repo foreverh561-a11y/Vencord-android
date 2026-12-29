@@ -1,8 +1,9 @@
-Vencord Android 15 — live chat structure compatibility and diagnostics
+Vencord Android 16 — device-measured floating-window shell fix
 
-• Recognize the main chat by its actual message list, not only the optional messagesWrapper CSS class.
-• Handle generic channel-header sections and nested message/composer wrappers.
-• Add a local floating-window layout report under Vencord Settings > Android. The report contains only geometry, layout properties and allowlisted structural flags; no messages, account IDs, URLs, tokens or automatic uploads.
-• Retain the native message list, composer, fullscreen behavior and permanent signing certificate.
+• Address the real Honor device layout report: a 494px window had a 92px page beginning at y=402 and a zero-height message list.
+• Replace compact desktop grid placement with a bounded vertical flex shell, with temporary important inline geometry to withstand competing desktop/theme rules.
+• Prefer the actual in-flow subtitleContainer over fixed overlays when detecting the channel header.
+• Restore original inline geometry when returning to fullscreen or replacing the shell.
+• Add a regression at 617×494 CSS pixels with competing important styles, five desktop grid rows and a fixed overlay. Keep local privacy-safe diagnostics.
 
-The live Honor floating-window issue has not yet been confirmed resolved. Use the layout report if the problem persists.
+Physical-device confirmation is still required. Permanent release signing is unchanged.
